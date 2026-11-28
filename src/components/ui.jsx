@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ImagePlus, Info as InfoIcon, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { avatarSrc } from "../lib/avatars";
 import { clean, initials, STATUS_TONE } from "../lib/format";
@@ -30,17 +30,35 @@ export function Logo({ size = 38, word = true }) {
   );
 }
 
-/* ───────── i-button tooltip ───────── */
-export function Info({ children, size = 12 }) {
+/* ───────── i-button tooltip ─────────
+ * Hover opens it with a mouse; a tap toggles it on touch screens; Escape or tapping elsewhere closes it.
+ * The bubble is nudged sideways so it never runs off the edge of the screen. */
+export function Info({ children, size = 12, label = "More info", className = "", wide = false }) {
   const [open, setOpen] = useState(false);
+  const [dx, setDx] = useState(0);
+  const tip = useRef(null);
+  const pointer = useRef("");
+  const id = useId();
+  useLayoutEffect(() => {
+    if (!open || !tip.current) { setDx(0); return; }
+    const r = tip.current.getBoundingClientRect();
+    const pad = 10;
+    setDx(r.left < pad ? pad - r.left : r.right > innerWidth - pad ? innerWidth - pad - r.right : 0);
+  }, [open]);
+  const mouse = (e) => e.pointerType === "mouse";
   return (
-    <span className="info" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" aria-label="More info" onClick={(e) => { e.preventDefault(); setOpen((o) => !o); }} onBlur={() => setOpen(false)}>
+    <span className={`info ${className}`} onPointerEnter={(e) => mouse(e) && setOpen(true)} onPointerLeave={(e) => mouse(e) && setOpen(false)}>
+      <button type="button" aria-label={label} aria-describedby={open ? id : undefined} aria-expanded={open}
+        onPointerDown={(e) => { pointer.current = e.pointerType; }}
+        onClick={(e) => { e.preventDefault(); const p = pointer.current; pointer.current = ""; setOpen((o) => (p === "mouse" ? true : !o)); }}
+        onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
+        onBlur={() => setOpen(false)}>
         <InfoIcon size={size} />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.span className="tip" role="tooltip" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.15 }}>
+          <motion.span ref={tip} id={id} className={`tip ${wide ? "wide" : ""}`} role="tooltip"
+            initial={{ opacity: 0, x: "calc(-50% + 0px)", y: 6 }} animate={{ opacity: 1, x: `calc(-50% + ${dx}px)`, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.15 }}>
             {children}
           </motion.span>
         )}

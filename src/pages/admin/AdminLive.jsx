@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Stat } from "../../components/DashShell";
 import { Button, Empty, Field, Modal, Segmented, Skeleton } from "../../components/ui";
-import { allowedActions, fmtDuration, isService, MODE_LABEL, overallText, sessionSeconds, STATUS, statusLabel } from "../../live/logic";
+import { allowedActions, fmtDuration, isService, MAX_GROUP, MODE_LABEL, overallText, sessionSeconds, STATUS, statusLabel } from "../../live/logic";
 import { useLive } from "../../live/useLive";
 import { api } from "../../lib/api";
 import { useToast } from "../../lib/context";
@@ -82,8 +82,8 @@ function ActionModal({ station, action, onClose, onDone }) {
             <Field label="Players">
               <div className="stepper-input">
                 <button type="button" className="btn icon" onClick={() => setForm((f) => ({ ...f, players: Math.max(1, f.players - 1) }))} aria-label="Fewer players"><Minus size={16} /></button>
-                <b>{form.players}</b><span className="hint">of {station.capacity}</span>
-                <button type="button" className="btn icon" onClick={() => setForm((f) => ({ ...f, players: Math.min(station.capacity, f.players + 1) }))} aria-label="More players"><Plus size={16} /></button>
+                <b>{form.players}</b><span className="hint">{station.capacity} seats · up to {MAX_GROUP}</span>
+                <button type="button" className="btn icon" onClick={() => setForm((f) => ({ ...f, players: Math.min(MAX_GROUP, f.players + 1) }))} aria-label="More players"><Plus size={16} /></button>
               </div>
             </Field>
             {(station.modes || []).length > 1 && (
@@ -122,7 +122,7 @@ function StationControl({ s, now, onAction }) {
         <span className="lv-chip" style={{ "--st": st.color, margin: 0 }}><i />{statusLabel(s).toUpperCase()}</span>
       </div>
       <div className="lc-facts">
-        {!svc && <span><b>{s.status === "occupied" ? s.players : 0}</b>/{s.capacity} players</span>}
+        {!svc && <span><b>{s.status === "occupied" ? s.players : 0}</b> players · {s.capacity} seats</span>}
         {s.status === "occupied" && !svc && <span><Clock3 size={13} /> {secs ? fmtDuration(secs) : "just started"}</span>}
         {(s.modes || []).length > 1 && <span><Gamepad2 size={13} /> {MODE_LABEL[s.mode] || "—"}</span>}
         {s.activity && <span className="lc-act">{s.activity}</span>}

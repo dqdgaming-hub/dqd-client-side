@@ -1,5 +1,5 @@
 import { FLOOR, STATIONS } from "./layout";
-import { fmtDuration, isService, matchesFilter, sessionSeconds, STATUS, statusLabel } from "./logic";
+import { fmtDuration, isService, MAX_GROUP, matchesFilter, sessionSeconds, STATUS, statusLabel } from "./logic";
 
 /**
  * Illustrated top-down plan of the café — the 2D view (and the fallback when WebGL isn't available).
@@ -35,6 +35,15 @@ function Person({ x, y, rot = 0, i = 0, cue = false }) {
   );
 }
 
+/** People without a seat, standing in a small grid and pacing a little (CSS, so it costs nothing). */
+function Standing({ n, x0, y0, cols = 4, gap = 0.27, seed = 0 }) {
+  return Array.from({ length: n }, (_, k) => (
+    <g key={k} className="pl-walker" style={{ animationDelay: `${-((k * 0.7 + seed) % 3)}s`, animationDirection: k % 2 ? "alternate-reverse" : "alternate" }}>
+      <Person x={x0 + (k % cols) * gap} y={y0 + Math.floor(k / cols) * gap * 1.25} rot={k % 2 ? 160 : 20} i={k + seed} />
+    </g>
+  ));
+}
+
 function Pad({ s, w, h, x, y, sel }) {
   const st = STATUS[s.status] || STATUS.closed;
   return (
@@ -53,7 +62,7 @@ function Chip({ s, x, y, now, w = 2.5 }) {
   const secs = sessionSeconds(s, now);
   const extra = s.frozen ? "Switched off for maintenance"
     : isService(s) ? s.activity
-    : s.status === "occupied" ? [s.players ? `${s.players}/${s.capacity} players` : "", secs ? fmtDuration(secs) : "", s.expected_free_at ? `till ${clock(s.expected_free_at)}` : ""].filter(Boolean).join(" · ")
+    : s.status === "occupied" ? [s.players ? `${s.players} player${s.players === 1 ? "" : "s"}` : "", secs ? fmtDuration(secs) : "", s.expected_free_at ? `till ${clock(s.expected_free_at)}` : ""].filter(Boolean).join(" · ")
     : s.status === "reserved" ? (s.starts_at ? `Booked · starts ${clock(s.starts_at)}` : s.expected_free_at ? `till ${clock(s.expected_free_at)}` : "Reserved")
     : s.status === "available" ? `Free · up to ${s.capacity}` : "";
   const stacked = w < 2.2; // narrow chips (PS5 bays): name / status / details on their own lines
@@ -88,9 +97,10 @@ function Ps5({ s, selected, filter, onSelect, now }) {
   const cx = X(p.x), cy = Z(p.z);
   const sim = (s.modes || []).includes("simulator");
   const busy = s.status === "occupied";
-  const n = busy ? s.players || 1 : 0;
+  const n = busy ? Math.min(s.players || 1, MAX_GROUP) : 0;
   const driving = busy && s.mode === "simulator";
-  const onSofa = Math.max(0, n - (driving ? 1 : 0));
+  const onSofa = Math.min(sim ? 2 : 3, Math.max(0, n - (driving ? 1 : 0)));
+  const standing = Math.max(0, n - onSofa - (driving ? 1 : 0));
   const sofaX = cx + (sim ? 0.28 : 0);
   const sofaW = sim ? 1.1 : 1.45;
   const spots = onSofa === 1 ? [0] : onSofa === 2 ? [-0.3, 0.3] : [-0.45, 0, 0.45];
@@ -114,6 +124,7 @@ function Ps5({ s, selected, filter, onSelect, now }) {
       </g>
       {driving && <Person x={cx - 0.5} y={cy - 0.1} i={1} />}
       {spots.slice(0, onSofa).map((dx, i) => <Person key={i} x={sofaX + dx} y={cy + 0.72} i={i + 2} />)}
+      {standing > 0 && <Standing n={standing} x0={sim ? cx - 0.08 : cx - 0.42} y0={cy - 0.4} cols={sim ? 3 : 4} seed={s.code.length} />}
       {s.frozen && <Cone x={cx} y={cy - 0.2} />}
       <Chip s={s} x={cx} y={cy + 1.95} now={now} w={1.72} />
     </Station>
@@ -134,7 +145,8 @@ function Theatre({ s, selected, filter, onSelect, now }) {
   const p = STATIONS[s.code];
   const cx = X(p.x), cy = Z(p.z);
   const busy = s.status === "occupied";
-  const n = busy ? s.players || 1 : 0;
+  const total = busy ? Math.min(s.players || 1, MAX_GROUP) : 0;
+  const n = Math.min(total, 8);
   const rows = [0.7, -0.75]; // front row nearest the screen (screen on the right, seats face it)
   const cols = [-0.6, 0.23, 1.07, 1.9];
   const seats = rows.flatMap((dx) => cols.map((dz) => [cx + dx, cy + dz]));
@@ -151,6 +163,7 @@ function Theatre({ s, selected, filter, onSelect, now }) {
           {i < n && <Person x={x + 0.04} y={y} rot={90} i={i} />}
         </g>
       ))}
+      {total > n && <Standing n={total - n} x0={cx - 1.9} y0={cy - 0.5} cols={1} gap={0.42} seed={7} />}
       <T x={cx + 2.2} y={cy - 0.85} size={0.18} anchor="end" className="pl-small">SCREEN ▸</T>
       {busy && s.activity && <T x={cx + 0.4} y={cy - 1.3} size={0.2} anchor="middle" className="pl-game">{s.activity.length > 26 ? `${s.activity.slice(0, 25)}…` : s.activity}</T>}
       {s.frozen && <Cone x={cx + 0.4} y={cy + 0.6} />}
@@ -164,6 +177,7 @@ function Pool({ s, selected, filter, onSelect, now }) {
   const cx = X(p.x), cy = Z(p.z);
   const busy = s.status === "occupied";
   const n = busy ? Math.min(4, s.players || 1) : 0;
+  const extra = busy ? Math.max(0, Math.min(s.players || 1, MAX_GROUP) - 4) : 0;
   const around = [[-1.0, 0.3, 90], [1.0, -0.5, -90], [0.1, 1.75, 0], [-0.2, -1.8, 180]];
   const balls = ["#f5c518", "#1f4fd8", "#d62828", "#5b2a86", "#f77f00", "#1b7f3b", "#111", "#f5c518", "#1f4fd8", "#d62828"];
   return (
@@ -179,6 +193,7 @@ function Pool({ s, selected, filter, onSelect, now }) {
       })}
       <circle cx={cx} cy={cy + 0.7} r="0.045" fill="#f8f8f2" />
       {around.slice(0, n).map(([dx, dy, r], i) => <Person key={i} x={cx + dx} y={cy + dy} rot={r} i={i + 4} cue={i === 0} />)}
+      {extra > 0 && <Standing n={extra} x0={cx - 1.45} y0={cy - 2.25} cols={2} gap={2.9} seed={4} />}
       {s.frozen && <Cone x={cx} y={cy} />}
       <Chip s={s} x={cx} y={cy + 2.95} now={now} w={2.9} />
     </Station>
@@ -217,12 +232,36 @@ function Counter({ counter, kitchen, selected, filter, onSelect, now }) {
   );
 }
 
-export default function FloorPlan2D({ stations, selected, onSelect, filter = "all", now = Date.now() }) {
+/** Outside the entrance: the carrom corner (decoration — people hang out there while the café is open). */
+function CarromCorner2D({ open }) {
+  const x = X(3.7), y = D + 1.0;
+  return (
+    <g className="pl-carrom" aria-hidden="true">
+      <rect x={x - 1.6} y={y - 0.62} width="3.2" height="1.3" rx="0.12" className="pl-patio" />
+      <rect x={x - 0.32} y={y - 0.32} width="0.64" height="0.64" rx="0.05" className="pl-carrom-frame" />
+      <rect x={x - 0.26} y={y - 0.26} width="0.52" height="0.52" className="pl-carrom-top" />
+      <circle cx={x} cy={y} r="0.08" className="pl-carrom-ring" />
+      {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => <circle key={`${dx}${dy}`} cx={x + dx * 0.22} cy={y + dy * 0.22} r="0.035" fill="#111" />)}
+      {open && (
+        <>
+          <Person x={x} y={y + 0.48} i={13} />
+          <Person x={x - 0.48} y={y} rot={90} i={14} />
+          <Person x={x} y={y - 0.48} rot={180} i={15} />
+          <g className="pl-walker"><Person x={x + 0.72} y={y + 0.32} rot={-60} i={17} /></g>
+          <g className="pl-walker" style={{ animationDelay: "-1.3s" }}><Person x={x + 0.78} y={y - 0.3} rot={-120} i={19} /></g>
+        </>
+      )}
+      <T x={x - 1.5} y={y + 0.58} size={0.17} className="pl-small">CARROM CORNER</T>
+    </g>
+  );
+}
+
+export default function FloorPlan2D({ stations, selected, onSelect, filter = "all", now = Date.now(), open = true }) {
   const by = Object.fromEntries(stations.map((s) => [s.code, s]));
   const common = { filter, onSelect, now };
   return (
     <div className="pl-wrap">
-      <svg className="pl" viewBox={`-0.6 -0.6 ${W + 1.2} ${D + 1.9}`} role="img" aria-label="Illustrated café floor plan with live status">
+      <svg className="pl" viewBox={`-0.6 -0.6 ${W + 1.2} ${D + 2.45}`} role="img" aria-label="Illustrated café floor plan with live status">
         <defs>
           <pattern id="pl-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" className="pl-gridline" /></pattern>
           <pattern id="pl-carpet" width="0.4" height="0.4" patternUnits="userSpaceOnUse"><circle cx="0.2" cy="0.2" r="0.03" className="pl-carpet-dot" /></pattern>
@@ -256,6 +295,7 @@ export default function FloorPlan2D({ stations, selected, onSelect, filter = "al
         <path d={`M${X(-1.05)} ${D} a1 1 0 0 1 1 -1`} className="pl-swing" />
         <path d={`M${X(1.05)} ${D} a1 1 0 0 0 -1 -1`} className="pl-swing" />
         <circle cx={X(0)} cy={D + 0.55} r="0.9" fill="url(#pl-glow)" />
+        <CarromCorner2D open={open} />
         <T x={X(0)} y={D + 0.86} size={0.26} anchor="middle" className="pl-zlabel entry">ENTRANCE</T>
         <g transform={`translate(${W - 0.75} ${D + 0.75})`} className="pl-compass"><circle r="0.36" /><path d="M0 -0.26 L0.1 0.06 L0 0 L-0.1 0.06 Z" /><T y={-0.42} size={0.2} anchor="middle">N</T></g>
       </svg>

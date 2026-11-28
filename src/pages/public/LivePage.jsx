@@ -67,7 +67,7 @@ function StationCard({ s, now, onClose, member }) {
   const rows = [
     ["Status", statusLabel(s)],
     !isService(s) && (s.modes || []).length > 1 ? ["Mode", MODE_LABEL[s.mode] || "—"] : null,
-    !isService(s) ? ["Players", busy && s.players ? `${s.players} of ${s.capacity}` : `Up to ${s.capacity}`] : null,
+    !isService(s) ? ["Players", busy && s.players ? `${s.players}${s.players > s.capacity ? ` (${s.capacity} seated, ${s.players - s.capacity} standing)` : ""}` : `${s.capacity} seats · groups up to 10`] : null,
     busy && game ? ["Game", s.game?.category ? `${game} · ${s.game.category}` : game] : null,
     busy && !isService(s) && s.session_started_at ? ["Started", `${clock(s.session_started_at)} · ${secs ? fmtDuration(secs) : "just now"}`] : null,
     s.status === "reserved" && s.starts_at ? ["Starts", clock(s.starts_at)] : null,
@@ -101,7 +101,7 @@ function SceneLoader() {
 }
 
 const ZONE_TAGS = [["zone-ps5", "PS5 ZONE", -5.3, 0.05, -1.0], ["zone-theatre", "STREAMING THEATRE", -5.0, 0.05, 4.6], ["zone-kitchen", "KITCHEN", 0.3, 0.05, -2.95],
-  ["zone-counter", "MAIN COUNTER", 0.3, 0.05, 2.25], ["zone-pool", "POOL / SNOOKER", 5.6, 0.05, 3.0], ["zone-entrance", "ENTRANCE", 0, 0.05, 6.2]];
+  ["zone-counter", "MAIN COUNTER", 0.3, 0.05, 2.25], ["zone-pool", "POOL / SNOOKER", 5.6, 0.05, 3.0], ["zone-entrance", "ENTRANCE", 0, 0.05, 6.2], ["zone-carrom", "CARROM CORNER", 3.7, 0.05, 8.9]];
 const LABEL_Y = { "PS5-01": 2.3, "PS5-02": 2.95, "PS5-03": 2.3 };
 
 /** DOM labels positioned by the 3D scene (CafeScene → LabelProjector). Always readable text, never colour only. */
@@ -171,15 +171,16 @@ export default function LivePage() {
     if (code) cam.current?.focus(code);
   }, []);
   const goZone = (key) => { setZone(key); setSelected(null); cam.current?.view(key); };
-  const ui = useMemo(() => ({ selected, hovered, setHovered, onSelect: select, filter, compact: mobile, reduced, zoneTags: !mobile, now }),
-    [selected, hovered, select, filter, mobile, reduced, now]);
+  const cafeOpen = live.cafe ? live.cafe.open : true;
+  const ui = useMemo(() => ({ selected, hovered, setHovered, onSelect: select, filter, compact: mobile, reduced, zoneTags: !mobile, now, cafeOpen }),
+    [selected, hovered, select, filter, mobile, reduced, now, cafeOpen]);
   const updated = live.updated_at ? new Date(live.updated_at) : null;
   const cafe = live.cafe;
   const counts = [
     ["Free", summary.available, "available"], ["In use", summary.occupied, "occupied"], ["Reserved", summary.reserved, "reserved"],
     ["Maintenance", summary.maintenance, "maintenance"],
   ];
-  const plan = <FloorPlan2D stations={stations} selected={selected} onSelect={select} filter={filter} now={now} />;
+  const plan = <FloorPlan2D stations={stations} selected={selected} onSelect={select} filter={filter} now={now} open={cafeOpen} />;
 
   return (
     <div className={`lv ${mobile ? "is-mobile" : ""}`}>

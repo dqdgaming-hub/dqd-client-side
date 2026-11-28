@@ -3,13 +3,13 @@ import { Check, CalendarDays, Clapperboard, Clock, MessageCircle, Package, Share
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BookingFlow from "../booking/BookingFlow";
-import { THEATRE } from "../lib/constants";
+import { BOOKING_MAX_PLAYERS, THEATRE } from "../lib/constants";
 import { useAuth } from "../lib/context";
 import { clean, DAYS, fmtDate, fmtTime, inr } from "../lib/format";
 import ShareSheet from "./ShareSheet";
 import { WhatsApp } from "./Social";
 import { useWhatsAppBooking } from "./WhatsAppBook";
-import { ItemArt, Modal } from "./ui";
+import { Info, ItemArt, Modal } from "./ui";
 
 /* ───────── booking + share launcher used by every card ───────── */
 export function useBooker() {
@@ -94,7 +94,7 @@ export function GameCard({ g, booker, i = 0 }) {
           </div>
           <p className="muted" style={{ fontSize: 13.5, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{clean(g.description)}</p>
           <div className="row" style={{ gap: 6, marginTop: 10 }}>
-            <span className="pill"><Users size={12} /> 1–{g.max_players}</span>
+            <span className="pill"><Users size={12} /> 1–{BOOKING_MAX_PLAYERS}</span>
             {g.hour_rates?.length > 0 && <span className="pill mint">Off-peak rates</span>}
           </div>
           <CardActions kind="game" item={g} booker={booker} />
@@ -184,7 +184,7 @@ export function ComboCard({ c, booker, i = 0 }) {
         <Link to={`/combos/${c.id}`}><h3 style={{ fontSize: 22, marginTop: 14 }}>{clean(c.title)}</h3></Link>
         <p className="muted" style={{ fontSize: 14, marginTop: 6 }}>{clean(c.description)}</p>
         <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0", display: "grid", gap: 6, fontSize: 14 }}>
-          {[`${c.duration_hours} hours of play`, `Up to ${c.max_players} players`, ...(c.perks || [])].map((p) => (
+          {[`${c.duration_hours} hours of play`, `Up to ${Math.min(c.max_players, BOOKING_MAX_PLAYERS)} players`, ...(c.perks || [])].map((p) => (
             <li key={p} className="row" style={{ gap: 8 }}><span style={{ width: 18, height: 18, borderRadius: 6, background: "var(--mint-soft)", color: "var(--mint)", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800 }}><Check size={12} strokeWidth={3} /></span>{p}</li>
           ))}
         </ul>
@@ -210,7 +210,7 @@ export function SpaceCard({ s, booker, i = 0 }) {
         </Link>
         <div style={{ padding: "12px 6px 4px", display: "flex", flexDirection: "column" }}>
           <div className="row between">
-            <h3 style={{ fontSize: 20 }}>{clean(s.name)}</h3>
+            <h3 className="row" style={{ fontSize: 20, gap: 8 }}>{clean(s.name)} <TheatreDisclaimer info /></h3>
             <div style={{ textAlign: "right" }}><b style={{ fontSize: 17 }}>{inr(s.hourly_rate)}</b><div className="hint" style={{ fontSize: 11 }}>per hour · whole room</div></div>
           </div>
           <p className="muted" style={{ fontSize: 13.5, marginTop: 6 }}>{clean(s.description)}</p>
@@ -219,7 +219,6 @@ export function SpaceCard({ s, booker, i = 0 }) {
             {(s.amenities || []).slice(0, 4).map((a) => <span key={a} className="pill ice">{a}</span>)}
           </div>
           <SpaceActions s={s} booker={booker} />
-          <TheatreDisclaimer compact />
         </div>
       </div>
     </motion.article>
@@ -236,7 +235,10 @@ export function SpaceActions({ s, booker }) {
   );
 }
 
-export function TheatreDisclaimer({ compact }) {
+/** The "we only rent the room" note. `info` tucks it behind an i button (cards, the home teaser); without it the full
+ *  note shows inline (the theatre page itself, where people read the terms before booking). */
+export function TheatreDisclaimer({ compact, info }) {
+  if (info) return <Info className="warn" size={12} wide label="Please note: what the theatre booking includes"><b>Please note:</b> {THEATRE.disclaimer}</Info>;
   return (
     <p className="hint" role="note" style={{ marginTop: compact ? 10 : 14, padding: compact ? "8px 10px" : "12px 14px", borderRadius: 12, background: "var(--warn-soft)", color: "var(--text-2)", fontSize: compact ? 11.5 : 13 }}>
       <b style={{ color: "var(--warn)" }}>Please note:</b> {THEATRE.disclaimer}

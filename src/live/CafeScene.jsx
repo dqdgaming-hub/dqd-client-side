@@ -9,8 +9,8 @@ import { CameraControls, Instance, Instances, RoundedBox } from "@react-three/dr
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { createContext, memo, useContext, useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
 import * as THREE from "three";
-import { FLOOR, STATIONS, VIEWS, ZONES } from "./layout";
-import { matchesFilter, STATUS } from "./logic";
+import { FLOOR, STATIONS, VIEWS, WALK, ZONES } from "./layout";
+import { MAX_GROUP, matchesFilter, STATUS } from "./logic";
 
 const W = FLOOR.width / 2;
 const D = FLOOR.depth / 2;
@@ -69,6 +69,36 @@ function movieTexture(kind) {
   });
 }
 
+/** Carrom board face: plywood, border lines, base lines with red circles, centre rings, corner arrows, pockets. */
+function carromTexture() {
+  const t = canvasTexture(512, (c, s) => {
+    c.fillStyle = "#efd39b"; c.fillRect(0, 0, s, s);
+    c.strokeStyle = "rgba(120,80,40,.15)"; c.lineWidth = 2;
+    for (let k = 0; k < 40; k++) { c.beginPath(); c.moveTo(0, k * 13 + 4); c.bezierCurveTo(s * 0.3, k * 13 - 6, s * 0.7, k * 13 + 12, s, k * 13 + 2); c.stroke(); }
+    const ink = "#2b1a10", red = "#b3121f", m = s * 0.16, L = s - 2 * m;
+    c.lineWidth = 3; c.strokeStyle = ink;
+    for (let side = 0; side < 4; side++) {                 // base lines on each side, with red end circles
+      c.save(); c.translate(s / 2, s / 2); c.rotate((side * Math.PI) / 2); c.translate(-s / 2, -s / 2);
+      c.strokeRect(m + s * 0.04, s - m - s * 0.05, L - s * 0.08, s * 0.05);
+      c.fillStyle = red;
+      for (const x of [m + s * 0.04, s - m - s * 0.04]) { c.beginPath(); c.arc(x, s - m - s * 0.025, s * 0.026, 0, 7); c.fill(); c.stroke(); }
+      c.restore();
+    }
+    c.lineWidth = 2;                                       // corner arrows towards the pockets
+    for (const [x, y, dx, dy] of [[m, m, -1, -1], [s - m, m, 1, -1], [m, s - m, -1, 1], [s - m, s - m, 1, 1]]) {
+      c.beginPath(); c.moveTo(x - dx * s * 0.12, y - dy * s * 0.12); c.lineTo(x + dx * s * 0.03, y + dy * s * 0.03); c.stroke();
+    }
+    c.beginPath(); c.arc(s / 2, s / 2, s * 0.15, 0, 7); c.stroke();   // centre circles
+    c.strokeStyle = red; c.lineWidth = 3; c.beginPath(); c.arc(s / 2, s / 2, s * 0.13, 0, 7); c.stroke();
+    c.fillStyle = red; c.beginPath(); c.arc(s / 2, s / 2, s * 0.03, 0, 7); c.fill();
+    c.fillStyle = "#111";                                  // pockets
+    for (const [x, y] of [[s * 0.06, s * 0.06], [s * 0.94, s * 0.06], [s * 0.06, s * 0.94], [s * 0.94, s * 0.94]]) { c.beginPath(); c.arc(x, y, s * 0.045, 0, 7); c.fill(); }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.repeat.set(1, 1);
+  return t;
+}
+
 /* ───────────── shared materials (created once per scene, disposed on unmount) ───────────── */
 const Mats = createContext(null);
 const useMats = () => useContext(Mats);
@@ -115,6 +145,15 @@ function useMaterialSet(hq) {
       hair: HAIR.map((color) => std({ color, roughness: 0.9 })),
       jeans: std({ color: "#2d3e5c", roughness: 0.95 }),
       cone: std({ color: "#f97316", roughness: 0.6 }),
+      paver: std({ map: canvasTexture(128, (c, sz) => { c.fillStyle = "#8d9197"; c.fillRect(0, 0, sz, sz); c.strokeStyle = "#6c7076"; c.lineWidth = 3; for (let k = 0; k <= sz; k += sz / 4) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k, sz); c.stroke(); c.beginPath(); c.moveTo(0, k); c.lineTo(sz, k); c.stroke(); } }, [4, 3]), roughness: 0.9 }),
+      carromTop: std({ map: carromTexture(), roughness: 0.45 }),
+      coinWhite: std({ color: "#f3ead8", roughness: 0.4 }),
+      coinBlack: std({ color: "#1b1b1b", roughness: 0.4 }),
+      coinRed: std({ color: "#c1121f", roughness: 0.4 }),
+      bulb: new THREE.MeshStandardMaterial({ color: "#ffd9a0", emissive: "#ffcf8a", emissiveIntensity: 2.2, toneMapped: false }),
+      bulbOff: std({ color: "#5a5248", roughness: 0.6 }),
+      foliage: std({ color: "#2f7d32", roughness: 0.9 }),
+      pot: std({ color: "#a0522d", roughness: 0.8 }),
       stripe: std({ map: canvasTexture(64, (c, sz) => { c.fillStyle = "#facc15"; c.fillRect(0, 0, sz, sz); c.fillStyle = "#111"; for (let i = -sz; i < sz * 2; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 8, 0); c.lineTo(i + 8 - sz, sz); c.lineTo(i - sz, sz); c.fill(); } }, [6, 1]), roughness: 0.6 }),
     };
   }, [hq]);
@@ -254,7 +293,7 @@ function Limb({ r = 0.05, len = 0.3, position, rotation, m }) {
   return <mesh position={position} rotation={rotation} material={m} castShadow><capsuleGeometry args={[r, len, 3, 8]} /></mesh>;
 }
 
-function Person({ position, rotation = 0, i = 0, pose = "sit", reduced }) {
+function Person({ position, rotation = 0, i = 0, pose = "sit", reduced, prop = true }) {
   const m = useMats();
   const body = useRef();
   const shirt = m.shirts[i % m.shirts.length];
@@ -279,8 +318,8 @@ function Person({ position, rotation = 0, i = 0, pose = "sit", reduced }) {
             position={[sd * 0.16, pose === "drive" ? 0.4 : 0.32, pose === "drive" ? -0.16 : -0.1]}
             rotation={[pose === "drive" ? 1.25 : stand ? 0.9 : 1.05, 0, sd * 0.22]} />
         ))}
-        {pose === "sit" && <Box args={[0.17, 0.045, 0.08]} position={[0, 0.24, -0.25]} m={m.black} cast={false} />}
-        {stand && <Cyl args={[0.008, 0.014, 1.45, 8]} position={[0.05, 0.25, -0.55]} rotation={[1.32, 0, 0]} m={m.wood} cast={false} />}
+        {pose === "sit" && prop && <Box args={[0.17, 0.045, 0.08]} position={[0, 0.24, -0.25]} m={m.black} cast={false} />}
+        {stand && prop && <Cyl args={[0.008, 0.014, 1.45, 8]} position={[0.05, 0.25, -0.55]} rotation={[1.32, 0, 0]} m={m.wood} cast={false} />}
       </group>
       {stand ? (
         [-1, 1].map((sd) => <Limb key={sd} r={0.06} len={0.62} position={[sd * 0.08, 0.43, 0]} m={m.jeans} />)
@@ -292,6 +331,202 @@ function Person({ position, rotation = 0, i = 0, pose = "sit", reduced }) {
             : <Limb key={`s${sd}`} r={0.05} len={0.36} position={[sd * 0.075, -0.25, -0.42]} m={m.jeans} />)}
         </>
       )}
+    </group>
+  );
+}
+
+/** A standing figure whose legs / arms / body are exposed on `rig` so a walker can animate them. */
+function Figure({ i, rig }) {
+  const m = useMats();
+  const shirt = m.shirts[(i + 3) % m.shirts.length];
+  const skin = m.skins[(i * 3 + 2) % m.skins.length];
+  const hair = m.hair[(i + 1) % m.hair.length];
+  const set = (k) => (el) => { rig.current[k] = el; };
+  return (
+    <group ref={set("body")}>
+      {[-1, 1].map((sd, k) => (
+        <group key={sd} ref={set(`leg${k}`)} position={[sd * 0.08, 0.86, 0]}>
+          <Limb r={0.06} len={0.62} position={[0, -0.42, 0]} m={m.jeans} />
+        </group>
+      ))}
+      <mesh position={[0, 1.16, 0.02]} material={shirt} castShadow><capsuleGeometry args={[0.13, 0.26, 4, 10]} /></mesh>
+      <mesh position={[0, 1.52, 0]} material={skin} castShadow><sphereGeometry args={[0.1, 16, 12]} /></mesh>
+      <mesh position={[0, 1.55, 0.015]} material={hair}><sphereGeometry args={[0.104, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+      {[-1, 1].map((sd, k) => (
+        <group key={sd} ref={set(`arm${k}`)} position={[sd * 0.17, 1.38, 0]} rotation={[0, 0, sd * 0.12]}>
+          <Limb r={0.042} len={0.3} position={[0, -0.22, 0]} m={shirt} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function stride(rig, phase, amount) {
+  const r = rig.current;
+  const sw = Math.sin(phase) * amount;
+  if (r.leg0) { r.leg0.rotation.x = sw; r.leg1.rotation.x = -sw; }
+  if (r.arm0) { r.arm0.rotation.x = -sw * 0.8; r.arm1.rotation.x = sw * 0.8; }
+  if (r.body) r.body.position.y = Math.abs(Math.sin(phase)) * 0.035 * (amount ? 1 : 0);
+}
+
+/** Someone walking a closed loop (local [x, z] points) — used for the carrom corner regular. */
+function Walker({ path, i = 0, offset = 0, speed = 0.42, reduced }) {
+  const root = useRef();
+  const rig = useRef({});
+  const route = useMemo(() => {
+    const lens = path.map((a, k) => { const b = path[(k + 1) % path.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); });
+    return { lens, total: lens.reduce((x, y) => x + y, 0) };
+  }, [path]);
+  useFrame(({ clock }) => {
+    if (!root.current) return;
+    const t = clock.elapsedTime;
+    let rest = (((offset * route.total + (reduced ? 0 : t * speed)) % route.total) + route.total) % route.total;
+    let k = 0;
+    while (k < path.length - 1 && rest > route.lens[k]) { rest -= route.lens[k]; k++; }
+    const a = path[k], b = path[(k + 1) % path.length], f = route.lens[k] ? rest / route.lens[k] : 0;
+    root.current.position.set(a[0] + (b[0] - a[0]) * f, 0, a[1] + (b[1] - a[1]) * f);
+    root.current.rotation.y = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]));
+    stride(rig, t * 6.5 + i * 1.3, reduced ? 0 : 0.55);
+  });
+  return <group ref={root}><Figure i={i} rig={rig} /></group>;
+}
+
+/* ── roaming: the extra people of a group wander the public floor (see WALK in layout.js) ── */
+const NEIGHBOURS = (() => {
+  const n = {};
+  for (const [a, b] of WALK.edges) { (n[a] ||= []).push(b); (n[b] ||= []).push(a); }
+  return n;
+})();
+const HANGOUT = new Set(WALK.hangout);
+function rngFor(seed) {
+  let x = (seed * 2654435761) >>> 0 || 1;
+  return () => { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+}
+
+function RoamingWalker({ start, seed, registry, reduced }) {
+  const root = useRef();
+  const rig = useRef({});
+  const st = useRef(null);
+  if (!st.current) {
+    const rnd = rngFor(seed + 7);
+    const pick = (from, prev) => {
+      const opts = NEIGHBOURS[from].filter((n) => n !== prev);
+      const list = opts.length ? opts : NEIGHBOURS[from];
+      return list[Math.floor(rnd() * list.length)];
+    };
+    st.current = { rnd, pick, from: start, to: pick(start, null), t: rnd() * 0.6, pause: rnd() * 2, phase: rnd() * 6, lane: (rnd() - 0.5) * 0.36,
+      speed: 0.55 + rnd() * 0.25 };
+  }
+  useEffect(() => () => registry.current.delete(seed), [registry, seed]);
+  useFrame((_, delta) => {
+    if (!root.current) return;
+    const s = st.current;
+    const dt = Math.min(delta, 0.1);
+    const A = WALK.nodes[s.from], B = WALK.nodes[s.to];
+    const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz) || 1;
+    if (!reduced) {
+      if (s.pause > 0) s.pause -= dt;
+      else {
+        s.t += (s.speed * dt) / len;
+        s.phase += dt * 6.5;
+        if (s.t >= 1) {
+          const prev = s.from;
+          s.from = s.to; s.t = 0; s.to = s.pick(s.from, prev);
+          if (HANGOUT.has(s.from) && s.rnd() < 0.4) s.pause = 2 + s.rnd() * 5; // stop and hang out for a bit
+        }
+      }
+    }
+    const A2 = WALK.nodes[s.from], B2 = WALK.nodes[s.to];
+    const ex = B2[0] - A2[0], ez = B2[1] - A2[1], l2 = Math.hypot(ex, ez) || 1;
+    const k = s.pause > 0 ? 0 : s.t;
+    // walk slightly to one side of the line so a crowd doesn't stack up; squeeze to the middle in the doorway
+    const lane = s.from === WALK.door || s.to === WALK.door ? s.lane * 0.3 : s.lane;
+    const x = A2[0] + ex * k + (-ez / l2) * lane, z = A2[1] + ez * k + (ex / l2) * lane;
+    root.current.position.set(x, 0, z);
+    if (s.pause <= 0) root.current.rotation.y = Math.atan2(-ex, -ez);
+    stride(rig, s.phase, reduced || s.pause > 0 ? 0 : 0.55);
+    registry.current.set(seed, [x, z]);
+  });
+  return <group ref={root}><Figure i={seed} rig={rig} /></group>;
+}
+
+function nearestNode(x, z, names) {
+  let best = names[0], bd = Infinity;
+  for (const n of names) { const [nx, nz] = WALK.nodes[n]; const d = (nx - x) ** 2 + (nz - z) ** 2; if (d < bd) { bd = d; best = n; } }
+  return best;
+}
+
+/** Everyone in a group who doesn't fit on the seats becomes a roaming walker that starts near their place. */
+function roamersFor(stations) {
+  const out = [];
+  stations.forEach((s, si) => {
+    if (s.status !== "occupied") return;
+    const n = Math.min(Math.max(1, s.players || 1), MAX_GROUP);
+    let seated = n, start = "f2";
+    if (s.kind === "ps5") {
+      const sim = (s.modes || []).includes("simulator");
+      const driving = sim && s.mode === "simulator" ? 1 : 0;
+      seated = driving + Math.min(sim ? 2 : 3, n - driving);
+      const p = STATIONS[s.code];
+      start = p ? nearestNode(p.x, -1.7, ["p1", "p2", "p3"]) : "p2";
+    } else if (s.kind === "stream") { seated = Math.min(n, 8); start = "f1"; }
+    else if (s.kind === "pool") { seated = Math.min(n, 4); start = "q2"; }
+    for (let k = 0; k < n - seated; k++) out.push({ key: `${s.code}-${k}`, start, seed: (si + 1) * 31 + k * 7 });
+  });
+  return out;
+}
+
+
+/** Outside the entrance: a carrom board where people hang out while the café is open (decoration — not bookable). */
+const CARROM = { x: 3.7, z: D + 2.0 };
+function CarromCorner({ open, reduced }) {
+  const m = useMats();
+  const striker = useRef();
+  const coins = useMemo(() => {
+    const out = [{ p: [0, 0], c: "red" }];
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; out.push({ p: [Math.cos(a) * 0.035, Math.sin(a) * 0.035], c: k % 2 ? "black" : "white" }); }
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + 0.26; out.push({ p: [Math.cos(a) * 0.07, Math.sin(a) * 0.07], c: k % 2 ? "white" : "black" }); }
+    return out;
+  }, []);
+  useFrame(({ clock }) => {
+    if (!striker.current) return;
+    // every few seconds the front player flicks the striker towards the coins and it slides back
+    const t = (clock.elapsedTime % 5.5) / 5.5;
+    const k = reduced || !open ? 0 : t < 0.18 ? t / 0.18 : t < 0.5 ? 1 - (t - 0.18) / 0.32 : 0;
+    striker.current.position.set(0.02, 0.806, 0.3 - k * 0.2);
+  });
+  const sit = open ? [[0, 0.72, 0], [-0.72, 0, -Math.PI / 2], [0, -0.72, Math.PI]] : [];
+  return (
+    <group position={[CARROM.x, 0, CARROM.z]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} material={m.paver} receiveShadow><planeGeometry args={[3.4, 2.8]} /></mesh>
+      {/* table: stand + frame + board */}
+      {[[-0.38, -0.38], [0.38, -0.38], [-0.38, 0.38], [0.38, 0.38]].map(([x, z]) => <Box key={`${x}${z}`} args={[0.05, 0.72, 0.05]} position={[x, 0.36, z]} m={m.woodDark} />)}
+      <Box args={[0.98, 0.06, 0.98]} position={[0, 0.75, 0]} m={m.woodDark} />
+      <mesh position={[0, 0.782, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.carromTop} receiveShadow><planeGeometry args={[0.84, 0.84]} /></mesh>
+      {coins.map((cn, k) => <Cyl key={k} args={[0.016, 0.016, 0.008, 14]} position={[cn.p[0], 0.788, cn.p[1]]} m={cn.c === "red" ? m.coinRed : cn.c === "black" ? m.coinBlack : m.coinWhite} cast={false} />)}
+      <mesh ref={striker} position={[0.02, 0.806, 0.3]} material={m.coinWhite}><cylinderGeometry args={[0.022, 0.022, 0.01, 18]} /></mesh>
+      {/* stools (always there) + players and friends while open */}
+      {[[0, 0.72], [-0.72, 0], [0, -0.72]].map(([x, z]) => (
+        <group key={`s${x}${z}`} position={[x, 0, z]}>
+          <Cyl args={[0.025, 0.025, 0.42, 10]} position={[0, 0.21, 0]} m={m.metal} />
+          <Cyl args={[0.17, 0.17, 0.05, 18]} position={[0, 0.445, 0]} m={m.leather} />
+        </group>
+      ))}
+      {sit.map(([x, z, r], k) => <Person key={k} position={[x, 0.47, z]} rotation={r} i={k + 13} prop={false} reduced={reduced} />)}
+      {open && <Person position={[0.95, 0, 0.55]} rotation={1.05} pose="stand" prop={false} i={17} reduced={reduced} />}
+      {open && <Person position={[1.0, 0, -0.5]} rotation={2.03} pose="stand" prop={false} i={19} reduced={reduced} />}
+      {open && <Walker path={[[-1.35, 1.2], [1.4, 1.2], [1.4, -1.05], [-1.35, -1.05]]} i={23} speed={0.3} reduced={reduced} />}
+      {/* string lights + plants */}
+      {[-1.6, 1.6].map((x) => <Box key={x} args={[0.05, 2.4, 0.05]} position={[x, 1.2, -1.3]} m={m.trim} />)}
+      <Box args={[3.2, 0.01, 0.01]} position={[0, 2.25, -1.3]} m={m.black} cast={false} />
+      {Array.from({ length: 9 }, (_, k) => <mesh key={k} position={[-1.5 + k * 0.375, 2.2 - Math.sin((k / 8) * Math.PI) * 0.12, -1.3]} material={open ? m.bulb : m.bulbOff}><sphereGeometry args={[0.04, 10, 8]} /></mesh>)}
+      {[[-1.5, 1.2], [1.5, 1.2]].map(([x, z]) => (
+        <group key={x} position={[x, 0, z]}>
+          <Cyl args={[0.16, 0.12, 0.34, 14]} position={[0, 0.17, 0]} m={m.pot} />
+          <mesh position={[0, 0.5, 0]} material={m.foliage} castShadow><sphereGeometry args={[0.24, 12, 10]} /></mesh>
+        </group>
+      ))}
+      {open && <pointLight position={[0, 2.0, -0.6]} color="#ffd9a0" intensity={3} distance={4.5} decay={2} />}
     </group>
   );
 }
@@ -364,10 +599,11 @@ function Ps5Station({ station, ui }) {
   const playing = station.status === "occupied";
   const title = playing ? station.game?.title || station.activity || "PlayStation 5" : "";
   const screen = useScreenMaterial(title, playing ? station.game?.image : null, station.mode === "simulator" ? "RACING SIM · NOW PLAYING" : "NOW PLAYING");
-  const n = playing ? Math.max(1, Math.min(station.players || 1, 4)) : 0;
+  const n = playing ? Math.max(1, Math.min(station.players || 1, MAX_GROUP)) : 0;
   const driving = playing && sim && station.mode === "simulator";
   const sofaX = sim ? 0.28 : 0;
-  const onSofa = Math.max(0, n - (driving ? 1 : 0));
+  const sofaSeats = sim ? 2 : 3; // only 2–3 fit on the sofa; everyone else stands and walks around
+  const onSofa = Math.min(sofaSeats, Math.max(0, n - (driving ? 1 : 0)));
   const spots = sim ? [-0.26, 0.26] : onSofa === 1 ? [0] : onSofa === 2 ? [-0.33, 0.33] : [-0.47, 0, 0.47];
   return (
     <StationShell station={station} ui={ui} pad={[1.62, 2.7]} labelY={2.3} hit={{ pos: [0, 0.8, -0.3], size: [1.6, 1.6, 2.6] }}>
@@ -405,7 +641,8 @@ function Theatre({ station, ui }) {
   const C = 0.65; // seating centred in front of the screen
   const seats = [];
   [0.7, -0.75].forEach((dx, row) => [-1.25, -0.42, 0.42, 1.25].forEach((dz) => seats.push([dx, row * 0.18, dz + C])));
-  const n = playing ? Math.max(1, Math.min(station.players || 1, seats.length)) : 0;
+  const total = playing ? Math.max(1, Math.min(station.players || 1, MAX_GROUP)) : 0;
+  const n = Math.min(total, seats.length);
   return (
     <>
       <group>
@@ -445,6 +682,380 @@ function Theatre({ station, ui }) {
   );
 }
 
+/** Café staff, always on duty: the lady at the counter (DQD uniform, long hair, tapping the till) and the chef in the
+ *  kitchen (whites + hat, stirring, now and then stepping over to the prep counter). */
+function Staff({ variant, position, rotation = 0, reduced }) {
+  const m = useMats();
+  const root = useRef();
+  const armL = useRef();
+  const armR = useRef();
+  const head = useRef();
+  const chef = variant === "chef";
+  const mats = useMemo(() => ({
+    top: new THREE.MeshStandardMaterial({ color: chef ? "#f4f4f2" : "#29AAE4", roughness: 0.8 }),
+    bottom: new THREE.MeshStandardMaterial({ color: chef ? "#22252a" : "#2b2d42", roughness: 0.9 }),
+    apron: new THREE.MeshStandardMaterial({ color: chef ? "#3a4048" : "#1d6b8f", roughness: 0.9 }),
+  }), [chef]);
+  useEffect(() => () => Object.values(mats).forEach((x) => x.dispose()), [mats]);
+  const skin = m.skins[chef ? 2 : 1];
+  const hair = m.hair[chef ? 0 : 1];
+  useFrame(({ clock }) => {
+    if (reduced || !root.current) return;
+    const t = clock.elapsedTime;
+    if (chef) {
+      // stir at the stove; every ~12 s walk over to the prep counter and back
+      const c = t % 12;
+      const step = c < 8 ? 0 : c < 9 ? (c - 8) : c < 11 ? 1 : 1 - (c - 11);
+      root.current.position.x = position[0] + step * 0.9;
+      if (armR.current) { armR.current.rotation.x = 1.1 + Math.sin(t * 5) * 0.25; armR.current.rotation.z = -0.25 + Math.cos(t * 5) * 0.2; }
+      if (armL.current) armL.current.rotation.x = 0.7;
+    } else {
+      // tap the till, glance up at customers
+      if (armR.current) armR.current.rotation.x = -0.95 + Math.sin(t * 9) * 0.08;
+      if (armL.current) armL.current.rotation.x = -0.95 + Math.sin(t * 9 + 1.6) * 0.08;
+      if (head.current) head.current.rotation.y = Math.sin(t * 0.6) * 0.35;
+    }
+  });
+  return (
+    <group ref={root} position={position} rotation={[0, rotation, 0]}>
+      {/* legs / skirt */}
+      {chef
+        ? [-1, 1].map((sd) => <Limb key={sd} r={0.06} len={0.62} position={[sd * 0.08, 0.43, 0]} m={mats.bottom} />)
+        : <mesh position={[0, 0.5, 0]} material={mats.bottom} castShadow><cylinderGeometry args={[0.13, 0.2, 0.62, 16]} /></mesh>}
+      {!chef && [-1, 1].map((sd) => <Limb key={sd} r={0.045} len={0.22} position={[sd * 0.06, 0.12, 0]} m={skin} />)}
+      {/* body + apron */}
+      <mesh position={[0, 1.16, 0.02]} material={mats.top} castShadow><capsuleGeometry args={[0.13, 0.26, 4, 10]} /></mesh>
+      <mesh position={[0, 1.0, -0.12]} material={mats.apron}><boxGeometry args={[0.22, 0.42, 0.02]} /></mesh>
+      {/* arms */}
+      {[[-1, armL], [1, armR]].map(([sd, ref]) => (
+        <group key={sd} ref={ref} position={[sd * 0.17, 1.38, 0]} rotation={[0.9, 0, sd * 0.12]}>
+          <Limb r={0.042} len={0.3} position={[0, -0.22, 0]} m={mats.top} />
+          <mesh position={[0, -0.42, 0]} material={skin}><sphereGeometry args={[0.04, 10, 8]} /></mesh>
+        </group>
+      ))}
+      {/* head, hair, hat */}
+      <group ref={head} position={[0, 1.52, 0]}>
+        <mesh material={skin} castShadow><sphereGeometry args={[0.1, 16, 12]} /></mesh>
+        {chef ? (
+          <>
+            <mesh position={[0, 0.1, 0]} material={m.white}><cylinderGeometry args={[0.095, 0.1, 0.12, 16]} /></mesh>
+            <mesh position={[0, 0.2, 0]} material={m.white}><sphereGeometry args={[0.12, 14, 10]} /></mesh>
+          </>
+        ) : (
+          <>
+            <mesh position={[0, 0.03, 0.015]} material={hair}><sphereGeometry args={[0.106, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+            <mesh position={[0, -0.14, 0.07]} material={hair}><capsuleGeometry args={[0.08, 0.24, 4, 10]} /></mesh>
+          </>
+        )}
+      </group>
+    </group>
+  );
+}
+
+/** The counter lady: sits on a tall stool facing the entrance, typing on a laptop and glancing up at the door. Every
+ *  minute or so she gets up, leaves through the staff gap at the back of the counter and goes anywhere — round the
+ *  café or out through the entrance (the doors open for her) to the carrom corner — hangs out for a bit, then comes back. */
+const LADY_SEAT = [0.55, 0.85];           // world [x, z] (inside the counter ring)
+const GAP_IN = [0.3, 0.25], GAP_OUT = [0.3, -0.7];
+const BEHIND = { l1: [-1.9, -0.7], r1: [2.55, -0.7] };
+const SEAT_Y = 0.64;
+function bfs(from, to) {
+  const prev = { [from]: null };
+  const q = [from];
+  while (q.length) {
+    const n = q.shift();
+    if (n === to) break;
+    for (const nb of NEIGHBOURS[n] || []) if (!(nb in prev)) { prev[nb] = n; q.push(nb); }
+  }
+  const out = [];
+  for (let n = to; n; n = prev[n]) out.unshift(n);
+  return out[0] === from ? out : [from];
+}
+function ladyTrip(rnd) {
+  // leave by one side of the counter, visit 1–2 hang-out spots (half the time one is outside), come back
+  const side = rnd() < 0.5 ? "l1" : "r1";
+  const spots = WALK.hangout.filter((n) => n !== side);
+  const outside = ["c2", "c3", "c4"];
+  const goals = [rnd() < 0.5 ? outside[Math.floor(rnd() * 3)] : spots[Math.floor(rnd() * spots.length)]];
+  if (rnd() < 0.5) goals.push(spots[Math.floor(rnd() * spots.length)]);
+  const steps = [GAP_IN, GAP_OUT, BEHIND[side]].map((p) => ({ p, pause: 0 }));
+  let at = side;
+  steps.push({ p: WALK.nodes[side], pause: 0 });
+  for (const g of goals) {
+    bfs(at, g).slice(1).forEach((n, k, arr) => steps.push({ p: WALK.nodes[n], pause: k === arr.length - 1 ? 4 + rnd() * 6 : 0 }));
+    at = g;
+  }
+  const home = ["l1", "r1"].sort((a, b) => bfs(at, a).length - bfs(at, b).length)[0];
+  bfs(at, home).slice(1).forEach((n) => steps.push({ p: WALK.nodes[n], pause: 0 }));
+  [BEHIND[home], GAP_OUT, GAP_IN, LADY_SEAT].forEach((p) => steps.push({ p, pause: 0 }));
+  return steps;
+}
+function CounterLady({ reduced, registry }) {
+  const m = useMats();
+  const root = useRef();
+  const rig = useRef({});
+  const mats = useMemo(() => ({
+    top: new THREE.MeshStandardMaterial({ color: "#29AAE4", roughness: 0.8 }),
+    pants: new THREE.MeshStandardMaterial({ color: "#2b2d42", roughness: 0.9 }),
+    screen: new THREE.MeshBasicMaterial({ color: "#9fdcf5", toneMapped: false }),
+  }), []);
+  useEffect(() => () => Object.values(mats).forEach((x) => x.dispose()), [mats]);
+  const set = (k) => (el) => { rig.current[k] = el; };
+  const st = useRef(null);
+  if (!st.current) {
+    const rnd = rngFor(97);
+    st.current = { rnd, mode: "sit", timer: 25 + rnd() * 20, steps: [], k: 0, from: LADY_SEAT, pause: 0, f: 0, phase: 0 };
+  }
+  useEffect(() => () => registry?.current.delete("counter-lady"), [registry]);
+  useFrame((_, delta) => {
+    const r = rig.current;
+    if (!root.current) return;
+    const s2 = st.current;
+    const dt = Math.min(delta, 0.1);
+    const sitPose = () => {
+      root.current.position.set(LADY_SEAT[0], SEAT_Y - 0.86, LADY_SEAT[1]);
+      root.current.rotation.y = Math.PI; // facing the entrance
+      if (r.hip0) { r.hip0.rotation.x = Math.PI / 2; r.hip1.rotation.x = Math.PI / 2; r.knee0.rotation.x = -Math.PI / 2; r.knee1.rotation.x = -Math.PI / 2; }
+      s2.phase += dt;
+      const tap = reduced ? 0 : Math.sin(s2.phase * 9) * 0.07;
+      if (r.arm0) { r.arm0.rotation.x = 1.2 + tap; r.arm1.rotation.x = 1.2 - tap; } // hands forward on the keyboard
+      const glance = !reduced && s2.phase % 9 > 7.2;
+      if (r.head) r.head.rotation.x = glance ? 0.05 : -0.3; // looking down at the screen, now and then up at the door
+      if (r.body) r.body.position.y = 0;
+      registry?.current.delete("counter-lady");
+    };
+    if (reduced || s2.mode === "sit") {
+      sitPose();
+      if (reduced) return;
+      s2.timer -= dt;
+      if (s2.timer <= 0) { s2.mode = "walk"; s2.steps = ladyTrip(s2.rnd); s2.k = 0; s2.from = LADY_SEAT; s2.f = 0; s2.pause = 0; }
+      return;
+    }
+    // walking a trip: step by step, pausing (standing, hanging out) where the plan says so
+    const step = s2.steps[s2.k];
+    const a = s2.from, b = step.p;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.001;
+    let moving = true;
+    if (s2.f < 1) s2.f = Math.min(1, s2.f + (0.7 * dt) / len);
+    else if (s2.pause < step.pause) { s2.pause += dt; moving = false; }
+    else {
+      s2.from = b; s2.k += 1; s2.f = 0; s2.pause = 0;
+      if (s2.k >= s2.steps.length) { s2.mode = "sit"; s2.timer = 40 + s2.rnd() * 30; sitPose(); return; }
+    }
+    const x = a[0] + (b[0] - a[0]) * s2.f, z = a[1] + (b[1] - a[1]) * s2.f;
+    root.current.position.set(x, 0, z);
+    if (moving && len > 0.01) root.current.rotation.y = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]));
+    s2.phase += dt * 6.5;
+    const sw = moving ? Math.sin(s2.phase) * 0.5 : 0;
+    if (r.hip0) { r.hip0.rotation.x = sw; r.hip1.rotation.x = -sw; r.knee0.rotation.x = Math.max(0, -sw) * 0.6; r.knee1.rotation.x = Math.max(0, sw) * 0.6; }
+    if (r.arm0) { r.arm0.rotation.x = -sw * 0.8; r.arm1.rotation.x = sw * 0.8; }
+    if (r.head) r.head.rotation.x = 0;
+    if (r.body) r.body.position.y = moving ? Math.abs(Math.sin(s2.phase)) * 0.03 : 0;
+    registry?.current.set("counter-lady", [x, z]); // so the entrance doors open for her too
+  });
+  const skin = m.skins[1];
+  const hair = m.hair[1];
+  return (
+    <>
+      {/* her stool + laptop on the counter, facing her */}
+      <group position={[LADY_SEAT[0], 0, LADY_SEAT[1] - 0.05]}>
+        <Cyl args={[0.03, 0.03, SEAT_Y - 0.03, 10]} position={[0, (SEAT_Y - 0.03) / 2, 0]} m={m.metal} />
+        <Cyl args={[0.18, 0.18, 0.05, 18]} position={[0, SEAT_Y - 0.02, 0]} m={m.leather} />
+        <mesh position={[0, 0.22, 0]} rotation={[Math.PI / 2, 0, 0]} material={m.metal}><torusGeometry args={[0.14, 0.012, 6, 20]} /></mesh>
+      </group>
+      <group position={[LADY_SEAT[0] - 0.05, 1.06, LADY_SEAT[1] + 0.52]}>
+        <Box args={[0.34, 0.015, 0.23]} position={[0, 0.008, 0]} m={m.black} cast={false} />
+        <group position={[0, 0.015, 0.11]} rotation={[0.28, 0, 0]}>
+          <Box args={[0.34, 0.22, 0.012]} position={[0, 0.11, 0]} m={m.black} cast={false} />
+          <mesh position={[0, 0.11, -0.007]} rotation={[0, Math.PI, 0]} material={mats.screen}><planeGeometry args={[0.31, 0.19]} /></mesh>
+        </group>
+      </group>
+      <group ref={root}>
+        <group ref={set("body")}>
+          {[-1, 1].map((sd, k) => (
+            <group key={sd} ref={set(`hip${k}`)} position={[sd * 0.08, 0.86, 0]}>
+              <Limb r={0.058} len={0.3} position={[0, -0.21, 0]} m={mats.pants} />
+              <group ref={set(`knee${k}`)} position={[0, -0.42, 0]}>
+                <Limb r={0.05} len={0.32} position={[0, -0.2, 0]} m={mats.pants} />
+                <Box args={[0.09, 0.05, 0.16]} position={[0, -0.4, -0.03]} m={m.black} cast={false} />
+              </group>
+            </group>
+          ))}
+          <mesh position={[0, 1.16, 0.02]} material={mats.top} castShadow><capsuleGeometry args={[0.13, 0.26, 4, 10]} /></mesh>
+          {[-1, 1].map((sd, k) => (
+            <group key={sd} ref={set(`arm${k}`)} position={[sd * 0.17, 1.38, 0]} rotation={[0, 0, sd * 0.12]}>
+              <Limb r={0.042} len={0.3} position={[0, -0.22, 0]} m={mats.top} />
+              <mesh position={[0, -0.42, 0]} material={skin}><sphereGeometry args={[0.04, 10, 8]} /></mesh>
+            </group>
+          ))}
+          <group ref={set("head")} position={[0, 1.52, 0]}>
+            <mesh material={skin} castShadow><sphereGeometry args={[0.1, 16, 12]} /></mesh>
+            <mesh position={[0, 0.03, 0.015]} material={hair}><sphereGeometry args={[0.106, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+            <mesh position={[0, -0.14, 0.07]} material={hair}><capsuleGeometry args={[0.08, 0.24, 4, 10]} /></mesh>
+          </group>
+        </group>
+      </group>
+    </>
+  );
+}
+
+/** Payment QR code for the counter standee (drawn once, looks like a real QR). */
+function qrTexture() {
+  return canvasTexture(128, (c, sz) => {
+    c.fillStyle = "#ffffff"; c.fillRect(0, 0, sz, sz);
+    const n = 25, cell = (sz - 16) / n;
+    let x = 1234567;
+    c.fillStyle = "#111";
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      x = (x * 1103515245 + 12345) & 0x7fffffff;
+      const finder = (i < 7 && j < 7) || (i < 7 && j >= n - 7) || (i >= n - 7 && j < 7);
+      if (finder) {
+        const a = Math.min(i, n - 1 - i) < 7 && i < 7 ? i : i - (n - 7), b = j < 7 ? j : j - (n - 7);
+        const ring = Math.max(Math.abs(a - 3), Math.abs(b - 3));
+        if (ring !== 2) c.fillRect(8 + j * cell, 8 + i * cell, cell + 0.5, cell + 0.5);
+      } else if (x % 3 === 0) c.fillRect(8 + j * cell, 8 + i * cell, cell + 0.5, cell + 0.5);
+    }
+  });
+}
+
+function labelTexture(text, bg, fg) {
+  const t = canvasTexture(128, (c, sz) => {
+    c.fillStyle = bg; c.fillRect(0, 0, sz, sz);
+    c.fillStyle = fg; c.font = "900 30px 'Barlow Condensed', sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    text.split("\n").forEach((line, k, all) => c.fillText(line, sz / 2, sz / 2 + (k - (all.length - 1) / 2) * 34));
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.repeat.set(1, 1);
+  return t;
+}
+
+/** Big double drinks dispenser (iced tea / mojito, like the ones in cafés): two clear tanks with paddles turning,
+ *  a tap under each, drip tray. Front (taps) faces +z; the counter turns it towards the staff side. */
+function DrinksDispenser({ position, rotation = 0, scale = 1 }) {
+  const m = useMats();
+  const paddles = [useRef(), useRef()];
+  const mats = useMemo(() => ({
+    tank: new THREE.MeshStandardMaterial({ color: "#e8f7ff", roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, depthWrite: false }),
+    mojito: new THREE.MeshStandardMaterial({ color: "#8fdc5a", roughness: 0.15, transparent: true, opacity: 0.85 }),
+    tea: new THREE.MeshStandardMaterial({ color: "#c46f1e", roughness: 0.15, transparent: true, opacity: 0.88 }),
+    lime: new THREE.MeshStandardMaterial({ color: "#d9f99d", roughness: 0.4 }),
+    lemon: new THREE.MeshStandardMaterial({ color: "#fde68a", roughness: 0.4 }),
+    lid: new THREE.MeshStandardMaterial({ color: "#f4f4f2", roughness: 0.5 }),
+    labelMojito: new THREE.MeshBasicMaterial({ map: labelTexture("MOJITO", "#1f7a3a", "#ffffff"), toneMapped: false }),
+    labelTea: new THREE.MeshBasicMaterial({ map: labelTexture("ICED\nTEA", "#7a3e10", "#ffffff"), toneMapped: false }),
+  }), []);
+  useEffect(() => () => Object.values(mats).forEach((x) => { x.map?.dispose?.(); x.dispose(); }), [mats]);
+  useFrame(({ clock }) => {
+    const a = clock.elapsedTime * 1.4;
+    if (paddles[0].current) paddles[0].current.rotation.y = a;
+    if (paddles[1].current) paddles[1].current.rotation.y = -a * 1.1;
+  });
+  const tanks = [[-0.105, mats.mojito, mats.lime, mats.labelMojito], [0.105, mats.tea, mats.lemon, mats.labelTea]];
+  return (
+    <group position={position} rotation={[0, rotation, 0]} scale={scale}>
+      {/* stainless base with drip tray */}
+      <Box args={[0.44, 0.17, 0.3]} position={[0, 0.085, 0]} m={m.steel} />
+      <Box args={[0.4, 0.02, 0.09]} position={[0, 0.03, 0.18]} m={m.black} cast={false} />
+      {[-0.15, -0.075, 0, 0.075, 0.15].map((x) => <Box key={x} args={[0.012, 0.004, 0.08]} position={[x, 0.042, 0.18]} m={m.steel} cast={false} />)}
+      <Box args={[0.44, 0.01, 0.3]} position={[0, 0.172, 0]} m={m.black} cast={false} />
+      {tanks.map(([x, liquid, fruit, label], k) => (
+        <group key={x} position={[x, 0.175, -0.01]}>
+          {/* clear tank, drink inside, fruit slices floating, paddle turning */}
+          <RoundedBox args={[0.19, 0.34, 0.25]} radius={0.03} smoothness={3} position={[0, 0.17, 0]} material={mats.tank} />
+          <Box args={[0.17, 0.26, 0.23]} position={[0, 0.135, 0]} m={liquid} cast={false} />
+          {[[-0.04, 0.24, 0.05], [0.035, 0.2, -0.04], [0.01, 0.12, 0.07]].map(([fx, fy, fz], j) => (
+            <mesh key={j} position={[fx, fy, fz]} rotation={[0.4 * j, 0.7 * j, 0.3]} material={fruit}><cylinderGeometry args={[0.025, 0.025, 0.006, 12]} /></mesh>
+          ))}
+          <group ref={paddles[k]} position={[0, 0.15, 0]}>
+            <Box args={[0.012, 0.26, 0.012]} m={mats.lid} cast={false} />
+            <Box args={[0.13, 0.02, 0.008]} position={[0, -0.07, 0]} rotation={[0, 0, 0.3]} m={mats.lid} cast={false} />
+            <Box args={[0.13, 0.02, 0.008]} position={[0, 0.05, 0]} rotation={[0, Math.PI / 2, -0.3]} m={mats.lid} cast={false} />
+          </group>
+          <RoundedBox args={[0.2, 0.045, 0.26]} radius={0.015} smoothness={2} position={[0, 0.36, 0]} material={mats.lid} />
+          <mesh position={[0, 0.22, 0.127]} material={label}><planeGeometry args={[0.12, 0.09]} /></mesh>
+          {/* tap + lever under the tank */}
+          <Box args={[0.05, 0.04, 0.05]} position={[0, -0.04, 0.15]} m={m.white} cast={false} />
+          <Box args={[0.018, 0.06, 0.018]} position={[0, -0.075, 0.17]} m={m.black} cast={false} />
+          <Box args={[0.03, 0.07, 0.012]} position={[0, 0.0, 0.18]} rotation={[-0.3, 0, 0]} m={k ? mats.tea : mats.mojito} cast={false} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Things on the counter top (local to the counter): payment QR standee, card machine, telephone, drinks dispenser,
+ *  (right side), tissue box, service bell, menu stand, cups + straws, receipt printer, a small plant. */
+function CounterTop() {
+  const m = useMats();
+  const mats = useMemo(() => ({
+    qr: new THREE.MeshBasicMaterial({ map: qrTexture(), toneMapped: false }),
+    acrylic: new THREE.MeshStandardMaterial({ color: "#29AAE4", roughness: 0.3 }),
+    paper: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 }),
+    tissueBox: new THREE.MeshStandardMaterial({ color: "#2a9d8f", roughness: 0.8 }),
+    gold: new THREE.MeshStandardMaterial({ color: "#d4a017", roughness: 0.3, metalness: 0.8 }),
+    cup: new THREE.MeshStandardMaterial({ color: "#f4f1e8", roughness: 0.6 }),
+    straw: new THREE.MeshStandardMaterial({ color: "#e63946", roughness: 0.5 }),
+    screenOn: new THREE.MeshBasicMaterial({ color: "#7fdcff", toneMapped: false }),
+  }), []);
+  useEffect(() => () => Object.values(mats).forEach((x) => { x.map?.dispose?.(); x.dispose(); }), [mats]);
+  const Y = 1.06; // counter top
+  return (
+    <group>
+      {/* payment QR standee, facing customers */}
+      <group position={[0.92, Y, 0.8]} rotation={[0, -0.25, 0]}>
+        <Box args={[0.16, 0.015, 0.08]} position={[0, 0.008, 0]} m={mats.acrylic} cast={false} />
+        <Box args={[0.15, 0.2, 0.008]} position={[0, 0.115, 0]} m={mats.acrylic} cast={false} />
+        <mesh position={[0, 0.125, 0.005]} material={mats.qr}><planeGeometry args={[0.11, 0.11]} /></mesh>
+      </group>
+      {/* card machine */}
+      <group position={[0.62, Y, 0.86]} rotation={[0, 0.2, 0]}>
+        <Box args={[0.08, 0.035, 0.15]} position={[0, 0.018, 0]} m={m.black} cast={false} />
+        <mesh position={[0, 0.037, -0.03]} rotation={[-Math.PI / 2, 0, 0]} material={mats.screenOn}><planeGeometry args={[0.06, 0.05]} /></mesh>
+      </group>
+      {/* telephone */}
+      <group position={[-0.75, Y, 0.74]} rotation={[0, 0.35, 0]}>
+        <Box args={[0.16, 0.05, 0.12]} position={[0, 0.025, 0]} m={m.black} cast={false} />
+        <Box args={[0.1, 0.004, 0.06]} position={[0.02, 0.052, 0.01]} m={m.panel} cast={false} />
+        <mesh position={[0, 0.07, -0.03]} rotation={[0, 0, Math.PI / 2]} material={m.black}><capsuleGeometry args={[0.018, 0.13, 4, 8]} /></mesh>
+      </group>
+      {/* big double drinks dispenser (mojito / iced tea) on the right side — taps face the staff inside the counter */}
+      <DrinksDispenser position={[1.73, Y, 0.12]} rotation={-Math.PI / 2 + 0.08} scale={1.6} />
+      {/* tissue box */}
+      <group position={[-0.32, Y, 0.92]} rotation={[0, 0.15, 0]}>
+        <Box args={[0.14, 0.07, 0.08]} position={[0, 0.035, 0]} m={mats.tissueBox} cast={false} />
+        <mesh position={[0, 0.085, 0]} material={mats.paper}><sphereGeometry args={[0.03, 10, 8]} /></mesh>
+      </group>
+      {/* service bell */}
+      <group position={[0.18, Y, 1.0]}>
+        <Cyl args={[0.04, 0.045, 0.01, 16]} position={[0, 0.005, 0]} m={m.black} cast={false} />
+        <mesh position={[0, 0.012, 0]} material={mats.gold}><sphereGeometry args={[0.035, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+        <Cyl args={[0.006, 0.006, 0.02, 8]} position={[0, 0.055, 0]} m={mats.gold} cast={false} />
+      </group>
+      {/* menu stand */}
+      <group position={[-1.42, Y, 0.38]} rotation={[0, 0.9, 0]}>
+        <Box args={[0.14, 0.2, 0.01]} position={[0, 0.1, -0.03]} rotation={[0.25, 0, 0]} m={m.black} cast={false} />
+        <Box args={[0.12, 0.17, 0.005]} position={[0, 0.1, -0.024]} rotation={[0.25, 0, 0]} m={mats.paper} cast={false} />
+      </group>
+      {/* cups + straws */}
+      <group position={[-1.22, Y, -0.6]}>
+        {[0, 1, 2, 3, 4].map((k) => <Cyl key={k} args={[0.035, 0.028, 0.03, 14]} position={[0, 0.015 + k * 0.018, 0]} m={mats.cup} cast={false} />)}
+        <Cyl args={[0.03, 0.03, 0.09, 14]} position={[0.12, 0.045, 0]} m={m.steel} cast={false} />
+        {[-0.01, 0, 0.012].map((dx, k) => <Cyl key={k} args={[0.003, 0.003, 0.16, 6]} position={[0.12 + dx, 0.12, dx]} rotation={[dx * 8, 0, -dx * 6]} m={mats.straw} cast={false} />)}
+      </group>
+      {/* receipt printer next to the till */}
+      <group position={[0.98, Y, -0.55]} rotation={[0, -0.4, 0]}>
+        <Box args={[0.1, 0.07, 0.13]} position={[0, 0.035, 0]} m={m.black} cast={false} />
+        <Box args={[0.06, 0.004, 0.05]} position={[0, 0.072, 0.09]} rotation={[0.5, 0, 0]} m={mats.paper} cast={false} />
+      </group>
+      {/* small plant */}
+      <group position={[-1.6, Y, 0.0]}>
+        <Cyl args={[0.05, 0.04, 0.08, 14]} position={[0, 0.04, 0]} m={m.pot} cast={false} />
+        <mesh position={[0, 0.13, 0]} material={m.foliage}><sphereGeometry args={[0.07, 10, 8]} /></mesh>
+      </group>
+    </group>
+  );
+}
+
 /** Oval counter: an extruded elliptical ring, open at the back for staff. */
 function ovalShape(rx, rz, irx, irz, gap = 0.55) {
   const s = new THREE.Shape();
@@ -458,7 +1069,7 @@ function ovalShape(rx, rz, irx, irz, gap = 0.55) {
   return s;
 }
 
-function CounterAndKitchen({ counter, kitchen, ui }) {
+function CounterAndKitchen({ counter, kitchen, ui, registry }) {
   const m = useMats();
   const body = useMemo(() => new THREE.ExtrudeGeometry(ovalShape(2.0, 1.15, 1.45, 0.62), { depth: 1.0, bevelEnabled: false, curveSegments: 48 }), []);
   const top = useMemo(() => new THREE.ExtrudeGeometry(ovalShape(2.08, 1.22, 1.38, 0.56), { depth: 0.05, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2, curveSegments: 48 }), []);
@@ -480,6 +1091,7 @@ function CounterAndKitchen({ counter, kitchen, ui }) {
           </group>
           <Box args={[0.34, 0.24, 0.04]} position={[0.5, 1.2, -0.66]} rotation={[-0.4, 0.3, 0]} m={m.black} />
           <Box args={[0.3, 0.02, 0.22]} position={[-0.6, 1.07, -0.75]} m={m.black} />
+          <CounterTop />
           <Instances limit={6} material={m.metal} castShadow>
             <cylinderGeometry args={[0.03, 0.03, 0.72, 10]} />
             {stools.map(([x, z], i) => <Instance key={i} position={[x, 0.36, z]} />)}
@@ -490,6 +1102,7 @@ function CounterAndKitchen({ counter, kitchen, ui }) {
           </Instances>
         </StationShell>
       )}
+      {counter && counter.status !== "closed" && <CounterLady reduced={ui.reduced} registry={registry} />}
       {/* staff area + kitchen */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.3, 0.005, -4.05]} material={m.tiles} receiveShadow><planeGeometry args={[k.x1 - k.x0, 2.9]} /></mesh>
       <Box args={[1.9, 1.0, 0.1]} position={[-0.85, 0.5, -2.6]} m={m.wall} />
@@ -513,9 +1126,58 @@ function CounterAndKitchen({ counter, kitchen, ui }) {
           <Box args={[1.4, 0.9, 0.7]} position={[-0.4, 0.45, 0.65]} m={m.steel} />
           <Box args={[0.3, 0.1, 0.2]} position={[-0.6, 0.95, 0.65]} m={m.wood} />
           <pointLight position={[0, 2.2, 0]} color="#ffd9a0" intensity={kitchen.status === "closed" ? 0 : 4} distance={5} decay={2} />
+          {kitchen.status !== "closed" && <Staff variant="chef" position={[-0.8, 0, -0.42]} rotation={0} reduced={ui.reduced} />}
         </StationShell>
       )}
     </>
+  );
+}
+
+/** Free table + café open: now and then a couple of friends knock a few balls around. Pure atmosphere — the table
+ *  still shows Available and can be booked; a real booking replaces them with the booked players. */
+const casualPlaying = (t, reduced) => reduced || t % 100 < 62; // they play for about a minute, then the table sits empty
+
+/** The two cues lying on the felt — put away while anyone is playing (booked game or the casual players). */
+function TableCues({ busy, casual, reduced }) {
+  const m = useMats();
+  const g = useRef();
+  useFrame(({ clock }) => {
+    if (g.current) g.current.visible = !(busy || (casual && casualPlaying(clock.elapsedTime, reduced)));
+  });
+  return (
+    <group ref={g} visible={!busy && !(casual && reduced)}>
+      {[[-0.25, 0.25], [0.3, -0.1]].map(([x, r], i) => <Cyl key={i} args={[0.007, 0.013, 1.45, 8]} position={[x, 0.825, 0.1 + i * 0.2]} rotation={[Math.PI / 2, 0, r]} m={m.wood} />)}
+    </group>
+  );
+}
+
+function CasualPool({ reduced }) {
+  const m = useMats();
+  const group = useRef();
+  const shooter = useRef();
+  const ball = useRef();
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const on = casualPlaying(t, reduced);
+    if (group.current) group.current.visible = on;
+    if (!on || reduced) return;
+    const c = (t % 6) / 6; // one shot every 6 seconds: draw back, strike, follow through
+    const pull = c < 0.25 ? -(c / 0.25) * 0.12 : c < 0.3 ? -0.12 + ((c - 0.25) / 0.05) * 0.2 : 0.08 * (1 - Math.min(1, (c - 0.3) / 0.3));
+    if (shooter.current) shooter.current.position.x = -1.05 + pull;
+    if (ball.current) {
+      const r = c < 0.3 ? 0 : Math.min(1, (c - 0.3) / 0.45);
+      const e = 1 - (1 - r) * (1 - r); // ease-out roll
+      ball.current.position.set(-0.4 + e * 0.75, 0.83, 0.3 - e * 0.55);
+    }
+  });
+  return (
+    <group ref={group}>
+      <group ref={shooter} position={[-1.05, 0, 0.3]}>
+        <Person position={[0, 0, 0]} rotation={-Math.PI / 2} pose="stand" i={31} reduced={reduced} />
+      </group>
+      <Person position={[0.95, 0, 1.6]} rotation={2.5} pose="stand" i={33} reduced={reduced} prop={false} />
+      <mesh ref={ball} position={[-0.4, 0.83, 0.3]} material={m.white}><sphereGeometry args={[0.028, 16, 12]} /></mesh>
+    </group>
   );
 }
 
@@ -541,13 +1203,14 @@ function PoolTable({ station, ui }) {
         <meshStandardMaterial roughness={0.15} metalness={0.05} />
         {balls.map((b, i) => <Instance key={i} position={b.p} color={b.c} />)}
       </Instances>
-      {[[-0.25, 0.25], [0.3, -0.1]].map(([x, r], i) => <Cyl key={i} args={[0.007, 0.013, 1.45, 8]} position={[x, 0.825, 0.1 + i * 0.2]} rotation={[Math.PI / 2, 0, r]} m={m.wood} />)}
+      <TableCues busy={station.status === "occupied"} casual={station.status === "available" && !station.frozen && ui.cafeOpen !== false} reduced={ui.reduced} />
       <Box args={[0.5, 0.06, 2.2]} position={[0, 1.95, 0]} m={m.black} />
       <Box args={[0.42, 0.02, 2.1]} position={[0, 1.915, 0]} m={m.warm} cast={false} />
       <pointLight position={[0, 1.7, 0]} color="#ffe2b0" intensity={station.status === "occupied" ? 5 : 2.5} distance={4} decay={2} />
       {station.status === "occupied" && [[-1.05, 0.3, -Math.PI / 2], [1.05, -0.5, Math.PI / 2], [0.1, 1.85, 0], [-0.2, -1.9, Math.PI]]
         .slice(0, Math.max(1, Math.min(station.players || 1, 4)))
         .map(([x, z, r], k) => <Person key={k} position={[x, 0, z]} rotation={r} pose="stand" i={k + 5} reduced={ui.reduced} />)}
+      {station.status === "available" && !station.frozen && ui.cafeOpen !== false && <CasualPool reduced={ui.reduced} />}
       {station.frozen && <MaintenanceBarrier width={1.5} position={[0, 0, 2.0]} />}
     </StationShell>
   );
@@ -563,14 +1226,32 @@ function CueRack() {
   );
 }
 
-function Entrance() {
+function Entrance({ registry }) {
   const m = useMats();
+  const left = useRef();
+  const right = useRef();
+  const door = useRef(0);
+  useFrame((_, delta) => {
+    // open while anyone is within ~1.4 m of the doorway, then swing shut
+    let near = false;
+    for (const [x, z] of registry.current.values()) if (Math.abs(x) < 1.6 && Math.abs(z - D) < 1.4) { near = true; break; }
+    door.current += ((near ? 1 : 0) - door.current) * Math.min(1, Math.min(delta, 0.1) * 4);
+    const a = door.current * 1.25;
+    if (left.current) left.current.rotation.y = -a;
+    if (right.current) right.current.rotation.y = a;
+  });
   return (
     <group position={[0, 0, D]}>
       {[-1.1, 1.1].map((x) => <Box key={x} args={[0.14, 2.45, 0.2]} position={[x, 1.22, 0]} m={m.trim} />)}
       <Box args={[2.4, 0.18, 0.22]} position={[0, 2.5, 0]} m={m.trim} />
-      <Box args={[0.95, 2.2, 0.03]} position={[-0.5, 1.12, 0.02]} rotation={[0, 0.35, 0]} m={m.glass} cast={false} />
-      <Box args={[0.95, 2.2, 0.03]} position={[0.5, 1.12, 0.02]} rotation={[0, -0.35, 0]} m={m.glass} cast={false} />
+      <group ref={left} position={[-1.0, 0, 0.02]}>
+        <Box args={[0.98, 2.2, 0.03]} position={[0.49, 1.12, 0]} m={m.glass} cast={false} />
+        <Box args={[0.03, 0.34, 0.05]} position={[0.88, 1.05, 0.03]} m={m.steel} cast={false} />
+      </group>
+      <group ref={right} position={[1.0, 0, 0.02]}>
+        <Box args={[0.98, 2.2, 0.03]} position={[-0.49, 1.12, 0]} m={m.glass} cast={false} />
+        <Box args={[0.03, 0.34, 0.05]} position={[-0.88, 1.05, 0.03]} m={m.steel} cast={false} />
+      </group>
       <Box args={[1.5, 0.5, 0.06]} position={[0, 2.95, 0.02]} m={m.sign} cast={false} />
       <Box args={[1.6, 0.02, 1.0]} position={[0, 0.012, -0.6]} m={m.black} cast={false} />
       <Box args={[2.6, 0.12, 1.2]} position={[0, -0.06, 0.6]} m={m.panel} />
@@ -671,7 +1352,9 @@ const SceneContent = memo(function SceneContent({ stations, ui, hq, labelRef }) 
   const mats = useMaterialSet(hq);
   const by = Object.fromEntries(stations.map((s) => [s.code, s]));
   const u = { ...ui, mats };
-  const pulsing = !ui.reduced && stations.some((s) => s.status === "occupied");
+  const pulsing = !ui.reduced && (ui.cafeOpen !== false || stations.some((s) => s.status === "occupied"));
+  const registry = useRef(new Map());
+  const roamers = useMemo(() => roamersFor(stations), [stations]);
   return (
     <Mats.Provider value={mats}>
       <color attach="background" args={["#1b1f23"]} />
@@ -685,9 +1368,11 @@ const SceneContent = memo(function SceneContent({ stations, ui, hq, labelRef }) 
       <Ps5Zone />
       {["PS5-01", "PS5-02", "PS5-03"].map((c) => by[c] && <Ps5Station key={c} station={by[c]} ui={u} />)}
       {by["STREAM-01"] && <Theatre station={by["STREAM-01"]} ui={u} />}
-      <CounterAndKitchen counter={by["COUNTER-01"]} kitchen={by["KITCHEN-01"]} ui={u} />
+      <CounterAndKitchen counter={by["COUNTER-01"]} kitchen={by["KITCHEN-01"]} ui={u} registry={registry} />
       {by["POOL-01"] && <PoolTable station={by["POOL-01"]} ui={u} />}
-      <Entrance />
+      <Entrance registry={registry} />
+      {roamers.map((r) => <RoamingWalker key={r.key} start={r.start} seed={r.seed} registry={registry} reduced={ui.reduced} />)}
+      <CarromCorner open={ui.cafeOpen !== false} reduced={ui.reduced} />
       <LabelProjector labelRef={labelRef} />
       <Ticker active={pulsing} />
     </Mats.Provider>

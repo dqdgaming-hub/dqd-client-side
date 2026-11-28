@@ -99,4 +99,6 @@ export const THEATRE = {
 export const whatsappLink = (text, number = CONTACT.whatsapp) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 
 /** Most people a WhatsApp booking request can be for (popup limit, also enforced by the API). */
-export const WHATSAPP_MAX_PEOPLE = 10;
+/** Largest group for one booking (games, events, the theatre). Combo packs keep their own size, never above this. */
+export const BOOKING_MAX_PLAYERS = 10;
+export const WHATSAPP_MAX_PEOPLE = BOOKING_MAX_PLAYERS;

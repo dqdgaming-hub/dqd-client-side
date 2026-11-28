@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Cake, CalendarDays, Clapperboard, Clock, Film, Gamepad2, MessageCircle, Package, Popcorn, Radio, Sparkles, Star, Trophy, Tv, Users, UtensilsCrossed, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -10,7 +10,7 @@ import { iconFor } from "../../components/icons";
 import { Burger, MobileMenu, ThemeToggle } from "../../components/Layout";
 import { Avatar, ItemArt, Logo, LucideIcon, Reveal, SectionHead, Skeleton } from "../../components/ui";
 import { api } from "../../lib/api";
-import { CONTACT, HOURS, MEMBER_PERKS, THEATRE, whatsappLink } from "../../lib/constants";
+import { BOOKING_MAX_PLAYERS, CONTACT, HOURS, MEMBER_PERKS, THEATRE, whatsappLink } from "../../lib/constants";
 import { useAuth, useSite } from "../../lib/context";
 import { clean, fmtDate, fmtTime, inr, openHours, openStatus } from "../../lib/format";
 import { businessLd, useSeo } from "../../lib/seo";
@@ -163,21 +163,99 @@ const THEATRE_USES = [
   [Film, "Movie nights"], [Tv, "Live cricket & football"], [Popcorn, "Series marathons"], [Cake, "Birthday screenings"], [Gamepad2, "Big-screen gaming"],
 ];
 
+const MARQUEE = ["Movie night", "Match night", "Series marathon", "Birthday screening", "Big-screen gaming"];
+
+// The curtains start drawn and part as the card scrolls into view; then the seats "fill up" row by row.
+const curtainOpen = { hidden: { scaleX: 3.4 }, show: { scaleX: 1, transition: { delay: 0.3, duration: 1.3, ease: [0.65, 0, 0.35, 1] } } };
+const seatsIn = { hidden: {}, show: { transition: { delayChildren: 0.9, staggerChildren: 0.06 } } };
+const seatPop = { hidden: { opacity: 0, y: 10, scale: 0.85 }, show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } } };
+
+/** Seat rows for the room (front row first), split by a centre aisle. */
+function seatRows(capacity) {
+  const cap = Math.max(2, Math.min(capacity || 6, 16));
+  const rows = cap <= 5 ? 1 : cap <= 10 ? 2 : 3;
+  const per = Math.ceil(cap / rows);
+  const out = [];
+  for (let left = cap; left > 0; left -= per) out.push(Math.min(per, left));
+  return out;
+}
+
+/** "NOW SHOWING" sign with chasing bulbs — the feature line cycles through what people book the room for. */
+function Marquee() {
+  const reduce = useReducedMotion();
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (reduce) return undefined;
+    const t = setInterval(() => setI((x) => (x + 1) % MARQUEE.length), 2600);
+    return () => clearInterval(t);
+  }, [reduce]);
+  const bulbs = (k) => <span className="th-bulbs" key={k}>{Array.from({ length: 14 }, (_, j) => <i key={j} />)}</span>;
+  return (
+    <div className="th-marquee" aria-hidden="true">
+      {bulbs("t")}
+      <small>Now showing</small>
+      <div className="th-feature">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.b key={MARQUEE[i]} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} transition={{ duration: 0.3 }}>{MARQUEE[i]}</motion.b>
+        </AnimatePresence>
+      </div>
+      <small className="th-sub">your pick · your crew</small>
+      {bulbs("b")}
+    </div>
+  );
+}
+
+/** The auditorium: marquee, the screen between velvet curtains, and the room's recliners lit by the screen. */
+function TheatreStage({ s }) {
+  const rows = seatRows(s.capacity);
+  return (
+    <div className="theatre-stage">
+      <Marquee />
+      <div className="th-screen">
+        <span className="th-valance" aria-hidden="true" />
+        <div className="th-frame">
+          <ItemArt item={s} icon="clapperboard" ratio="16/9" radius={10}>
+            <div className="theatre-glow" aria-hidden="true" />
+            <span className="pill glass theatre-tag"><Clapperboard size={12} /> Rent the whole room</span>
+          </ItemArt>
+        </div>
+        <motion.i className="th-curtain l" variants={curtainOpen} aria-hidden="true" />
+        <motion.i className="th-curtain r" variants={curtainOpen} aria-hidden="true" />
+      </div>
+      <motion.div className="th-rows" variants={seatsIn} aria-hidden="true">
+        {rows.map((k, r) => {
+          const half = Math.ceil(k / 2);
+          const seat = (j) => {
+            const off = j - (k - 1) / 2; // distance from the middle: edge seats curve up towards the screen
+            return (
+              <span key={j} className="th-slot" style={{ transform: `translateY(${-off * off * 1.6}px) rotate(${-off * 4}deg)` }}>
+                <motion.span className="th-seat" variants={seatPop} />
+              </span>
+            );
+          };
+          return (
+            <div key={r} className="th-row" style={{ "--row": 0.84 + (rows.length > 1 ? (r / (rows.length - 1)) * 0.16 : 0.16) }}>
+              {Array.from({ length: half }, (_, j) => seat(j))}
+              <span className="th-aisle"><i /></span>
+              {Array.from({ length: k - half }, (_, j) => seat(half + j))}
+            </div>
+          );
+        })}
+      </motion.div>
+    </div>
+  );
+}
+
 /** The private mini theatre is rented whole to one group — we don't run shows; guests watch whatever they like. */
 function TheatreSection({ spaces, booker, compact }) {
   const [pick, setPick] = useState(0);
   if (!spaces?.length) return null;
   const s = spaces[Math.min(pick, spaces.length - 1)];
+  const extras = (s.amenities || []).length ? s.amenities.slice(0, 5) : ["Big screen", "Surround sound", "Comfy recliners"];
   return (
     <section id="theatre" className={`theatre ${compact ? "compact" : "container home-sec"}`} aria-labelledby="theatre-title">
       <Reveal className="theatre-card">
-        <div className="theatre-stage">
-          <ItemArt item={s} icon="clapperboard" ratio={compact ? "16/10" : "4/3"} radius={compact ? 18 : 22}>
-            <div className="theatre-glow" aria-hidden="true" />
-            <span className="pill glass theatre-tag"><Clapperboard size={12} /> Rent the whole room</span>
-            <div className="theatre-seats" aria-hidden="true">{Array.from({ length: Math.min(8, s.capacity || 6) }, (_, i) => <i key={i} />)}</div>
-          </ItemArt>
-        </div>
+        <TheatreStage s={s} />
         <div className="theatre-copy">
           <div className="eyebrow">Private mini theatre</div>
           <h2 id="theatre-title" className="theatre-title">Your screen.<br /><span className="gradient-text">Your show.</span></h2>
@@ -188,17 +266,24 @@ function TheatreSection({ spaces, booker, compact }) {
             </div>
           )}
           <div className="theatre-uses">{THEATRE_USES.map(([I, t]) => <span key={t}><I size={14} /> {t}</span>)}</div>
-          <div className="theatre-specs">
-            <div><b>{s.capacity}</b><small>seats</small></div>
-            <div><b>{inr(s.hourly_rate)}</b><small>per hour · whole room</small></div>
-            <div><b>{(s.amenities || []).length || "HD"}</b><small>{(s.amenities || []).length ? "amenities" : "big screen"}</small></div>
+          {/* the price as a cinema ticket: room + rate on the left, a tear-off stub with the seat count */}
+          <div className="th-ticket">
+            <div className="tk-main">
+              <div className="tk-top"><span>Private screening</span><span>{clean(s.name)}</span></div>
+              <div className="tk-price"><b>{inr(s.hourly_rate)}</b><span>per hour<br />whole room</span></div>
+              <div className="tk-fine">{extras.join(" · ")}</div>
+            </div>
+            <div className="tk-stub">
+              <small>Admit</small>
+              <b>{s.capacity}</b>
+              <small>guests</small>
+              <span className="tk-code" aria-hidden="true" />
+            </div>
           </div>
-          {(s.amenities || []).length > 0 && <div className="row wrap" style={{ gap: 6, marginTop: 12 }}>{s.amenities.slice(0, 6).map((a) => <span key={a} className="pill">{a}</span>)}</div>}
           <div className="theatre-cta">
             <button className="btn whatsapp lg" onClick={() => booker.whatsapp("space", s)}><MessageCircle size={18} /> Book the theatre on WhatsApp</button>
-            <span className="hint">Tell us the date, time and group size — we confirm in the chat.</span>
+            <span className="hint th-hint">Tell us the date, time and group size — we confirm in the chat. <TheatreDisclaimer info /></span>
           </div>
-          <TheatreDisclaimer compact />
         </div>
       </Reveal>
     </section>
@@ -443,7 +528,7 @@ function MobileGame({ g, booker, member }) {
       <div style={{ padding: "10px 4px 2px" }}>
         <b style={{ fontSize: 15, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clean(g.title)}</b>
         <div className="row between" style={{ marginTop: 2 }}>
-          <span className="hint"><Users size={11} style={{ verticalAlign: -1 }} /> 1–{g.max_players}</span>
+          <span className="hint"><Users size={11} style={{ verticalAlign: -1 }} /> 1–{BOOKING_MAX_PLAYERS}</span>
           <b style={{ fontSize: 14 }}>{inr(g.default_rate)}<span className="hint">/hr</span></b>
         </div>
       </div>

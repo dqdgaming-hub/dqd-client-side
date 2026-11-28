@@ -5,7 +5,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ComboCard, EventCard, GameCard, HappyHourCard, HappyHourTimeline, SpaceActions, SpaceCard, TheatreDisclaimer, useBooker } from "../../components/Cards";
 import { Empty, ItemArt, LucideIcon, SectionHead, Segmented, Skeleton } from "../../components/ui";
 import { api } from "../../lib/api";
-import { HOURS } from "../../lib/constants";
+import { BOOKING_MAX_PLAYERS, HOURS } from "../../lib/constants";
 import { useAuth, useSite } from "../../lib/context";
 import { clean, fmtDate, fmtTime, hourLabel, inr, KIND_LABEL } from "../../lib/format";
 import { eventLd, useSeo } from "../../lib/seo";
@@ -32,7 +32,7 @@ function GameCategories({ items, cats, booker, open, setOpen }) {
       {groups.map(({ c, games }) => {
         const isOpen = open.includes(c.slug);
         const from = Math.min(...games.map((g) => Number(g.default_rate) || 0));
-        const players = Math.max(...games.map((g) => g.max_players || 1));
+        const players = BOOKING_MAX_PLAYERS;
         return (
           <section key={c.id} id={`cat-${c.slug}`} className={`gcat ${isOpen ? "open" : ""}`}>
             <button type="button" className="gcat-head" aria-expanded={isOpen} aria-controls={`cat-panel-${c.slug}`} onClick={() => toggle(c.slug)}>
@@ -176,12 +176,12 @@ export function DetailPage({ kind }) {
   if (item === null) return <NotFound />;
   const back = { game: "/games", event: "/events", combo: "/combos", space: "/spaces" }[kind];
   const facts = !item ? [] : kind === "game" ? [
-    [Users, `1–${item.max_players} players`], [Clock, `${inr(item.default_rate)} per player / hour`], [Trophy, item.category_name],
+    [Users, `1–${BOOKING_MAX_PLAYERS} players`], [Clock, `${inr(item.default_rate)} per player / hour`], [Trophy, item.category_name],
   ] : kind === "event" ? [
     [CalendarDays, fmtDate(item.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })], [Clock, `${fmtTime(item.start_time)} – ${fmtTime(item.end_time)}`],
     [Users, `${item.seats_left} of ${item.capacity} seats left`], [Trophy, item.prize || "Prizes for winners"],
   ] : kind === "combo" ? [
-    [Clock, `${item.duration_hours} hours`], [Users, `Up to ${item.max_players} players`], [Package, item.game_titles?.join(", ") || "Any setup"],
+    [Clock, `${item.duration_hours} hours`], [Users, `Up to ${Math.min(item.max_players, BOOKING_MAX_PLAYERS)} players`], [Package, item.game_titles?.join(", ") || "Any setup"],
   ] : [[Sofa, `Up to ${item.capacity} people`], [Clock, `${inr(item.hourly_rate)} per hour, whole room`], [Clapperboard, "Your content: sports, movies, series on your own accounts"]];
   const price = !item ? "" : kind === "game" ? `${inr(item.default_rate)}/hr` : kind === "event" ? `${inr(item.price)}/player` : kind === "combo" ? inr(item.price) : `${inr(item.hourly_rate)}/hr`;
   return (

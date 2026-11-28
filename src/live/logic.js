@@ -11,6 +11,8 @@ export const STATUS = {
 /** Counter / kitchen use friendlier words for the same statuses. */
 const SERVICE_LABEL = { available: "Open", occupied: "Busy", closed: "Closed", maintenance: "Maintenance", reserved: "Reserved" };
 export const GAMING_KINDS = ["ps5", "stream", "pool"];
+/** Largest group at one place (same as the booking limit). Seats are just seats — the others stand. */
+export const MAX_GROUP = 10;
 export const isService = (s) => s && (s.kind === "counter" || s.kind === "kitchen");
 
 export function statusLabel(s) {

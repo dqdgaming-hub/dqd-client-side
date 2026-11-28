@@ -55,7 +55,8 @@ function WhatsAppBookModal({ target, onClose }) {
   const kind = target?.kind;
   const item = target?.item;
   const isEvent = kind === "event";
-  const cap = Math.max(1, Math.min(WHATSAPP_MAX_PEOPLE, item?.max_players || item?.capacity || (isEvent ? item?.seats_left : 0) || WHATSAPP_MAX_PEOPLE));
+  // groups up to 10; combo packs keep their size, events their seats left
+  const cap = Math.max(1, Math.min(WHATSAPP_MAX_PEOPLE, kind === "combo" ? item?.max_players || WHATSAPP_MAX_PEOPLE : isEvent ? item?.seats_left || WHATSAPP_MAX_PEOPLE : WHATSAPP_MAX_PEOPLE));
   const openH = site?.open_hour ?? HOURS.open;
   const closeH = site?.close_hour ?? HOURS.close;
   const times = useMemo(() => startTimes(openH, closeH), [openH, closeH]);

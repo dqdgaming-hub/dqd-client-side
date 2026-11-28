@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Cake, CalendarDays, Check, Clock, Hourglass, MessageCircle, Minus, PhoneCall, Plus, Search, Sparkles, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { CONTACT, LIMITS } from "../lib/constants";
+import { CONTACT, LIMITS, BOOKING_MAX_PLAYERS } from "../lib/constants";
 import { useSite, useToast, useAuth } from "../lib/context";
 import { clean, fmtDate, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
 import { emailFromGoogleCredential, visitorContext } from "../lib/visitor";
@@ -142,7 +142,8 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
     api.get("/home").then((r) => setCatalog({ game: r.data.games, event: r.data.events, combo: r.data.combos })).catch(() => {});
   }, [initialItem]);
 
-  const maxPlayers = !item ? 1 : kind === "game" ? item.max_players : kind === "combo" ? item.max_players : kind === "space" ? item.capacity : Math.min(item.seats_left || 1, 20);
+  // Groups of up to 10 (combo packs: their own size, max 10; events: seats left, max 10)
+  const maxPlayers = !item ? 1 : kind === "combo" ? Math.min(item.max_players || 1, BOOKING_MAX_PLAYERS) : kind === "event" ? Math.min(item.seats_left || 1, BOOKING_MAX_PLAYERS) : BOOKING_MAX_PLAYERS;
   const maxHours = site?.max_hours || LIMITS.maxBookingHours;
   const needsHours = kind === "game" || kind === "space";
   const fixedDate = kind === "event";
@@ -273,7 +274,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
                 <CustomerPicker value={customer} onChange={setCustomer} />
               </Step>
             )}
-            <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={kind === "combo" ? `This pack covers up to ${item.max_players} players.` : kind === "event" ? `${item.seats_left} seats left.` : `Up to ${maxPlayers} on this ${kind === "space" ? "space" : "game"}.`}>
+            <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={kind === "combo" ? `This pack covers up to ${maxPlayers} players.` : kind === "event" ? `${item.seats_left} seats left · up to ${BOOKING_MAX_PLAYERS} per booking.` : kind === "space" ? `Groups of up to ${BOOKING_MAX_PLAYERS} — the whole room is yours.` : `Groups of up to ${BOOKING_MAX_PLAYERS}. Price is per player; bigger groups take turns on the controllers.`}>
               <Counter value={players} max={Math.max(1, maxPlayers)} onChange={setPlayers} />
             </Step>
 
