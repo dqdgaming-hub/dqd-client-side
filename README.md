@@ -1,16 +1,36 @@
-# React + Vite
+# DQD Gaming Hub — website (v2)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite + Framer Motion front end for the DQD Gaming Hub booking platform.
+The API, full feature list and deployment guide live in the backend repository (`README.md`, `DEPLOYMENT.md`).
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+# .env: VITE_API_URL=http://localhost:8000/api   (.env.production is used by `npm run build`)
+npm run dev                 # http://localhost:5173
+npm run build               # production build in dist/
+```
 
-## React Compiler
+Docker: `Dockerfile` has a `dev` target (Vite with hot reload) and a `prod` target (static build served by Caddy with
+automatic HTTPS, see `docker/Caddyfile`). Both are wired up by the compose files in the backend repo.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Where things are
 
-## Expanding the ESLint configuration
+| Path | What |
+|---|---|
+| `src/lib/constants.js` | All hard-coded details: brand, phone, WhatsApp, address, **map pin**, social links, nav, FAQ, keywords |
+| `src/lib/api.js` | API client (JWT refresh, server-down detection) |
+| `src/lib/seo.js` | Per-page titles, meta, Open Graph and JSON-LD |
+| `src/styles/app.css` | "Ice Glass" theme — light & dark tokens at the top |
+| `src/components/SeasonArt.jsx` | Hand-drawn animated SVG art for every festival |
+| `src/components/Season.jsx` | Season effects per audience (visitors / players / admins) |
+| `src/booking/BookingFlow.jsx` | Step-by-step booking (guest WhatsApp, player, admin) |
+| `src/arcade/` | Six free canvas games with drawn sprites (`art.js`), also shown when the API is unreachable |
+| `public/manifest.webmanifest`, `public/sw.js`, `public/icons/`, `public/splash/` | Installable app: icons, launch screens, service worker |
+| `netlify.toml` | Netlify build, SPA routing and API proxies (see the backend `DEPLOYMENT.md`) |
+| `public/images/` | Stock photos (Unsplash licence — `CREDITS.md`) |
+| `public/logo-dark.png`, `public/logo-light.png` | The DQD logo recoloured for dark and light themes |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Performance rules: animate only `transform`/`opacity`; keep `backdrop-filter` to small fixed bars and dialogs;
+no blur filters on large or scrolling elements.

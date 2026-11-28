@@ -1,0 +1,323 @@
+/* Kerala festival artwork for the season layer. Pure SVG; motion is CSS transforms (cheap) or SMIL for cloth.
+   Onam: snake boat race, Mahabali, pookalam · Kerala Piravi: coconut palms + boat · Republic / Independence Day:
+   waving flag, Ashoka chakra, tricolour kites · Ramadan / Eid: mosque skyline · Diwali: rockets, sky lanterns, rangoli ·
+   Vishu: nilavilakku · Easter: hatching chick · Christmas: snowman. */
+const INK = "#1d2226";
+const SAFFRON = "#FF9933";
+const GREEN = "#138808";
+const NAVY = "#1a237e";
+const GOLD = "#f2c14e";
+
+/* ───────── Onam / Kerala ───────── */
+export function SnakeBoat({ width = 420 }) {
+  const rowers = Array.from({ length: 13 }, (_, i) => 52 + i * 22);
+  return (
+    <svg viewBox="0 0 420 96" width={width} height={width * 0.23} aria-hidden="true">
+      <g className="sa-wave-x"><path d="M-20 80 q20-6 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0" stroke="#7fd0f2" strokeWidth="3" fill="none" opacity=".7" /></g>
+      {rowers.map((x, i) => (
+        <g key={x}>
+          <line className="sa-oar" style={{ transformOrigin: `${x}px 52px`, animationDelay: `${(i % 2) * 0.02}s` }} x1={x} y1="52" x2={x - 16} y2="82" stroke="#a1662f" strokeWidth="2.6" strokeLinecap="round" />
+          <rect x={x - 4} y="40" width="8" height="12" rx="2" fill="#fff" />
+          <circle cx={x} cy="35" r="5" fill="#8d5a3b" />
+          <path d={`M${x - 5} 33 q5-6 10 0`} fill="#e5484d" />
+        </g>
+      ))}
+      <path d="M8 58 Q200 74 352 56 Q378 46 390 6 L398 8 Q394 54 364 66 Q200 84 10 64 Z" fill="#2a1d14" stroke={INK} strokeWidth="2" />
+      <path d="M14 62 Q200 78 360 60" stroke={GOLD} strokeWidth="2.4" fill="none" />
+      <g className="sa-sway" style={{ transformOrigin: "388px 30px" }}>
+        <line x1="388" y1="10" x2="388" y2="-4" stroke="#a1662f" strokeWidth="2" />
+        <path d="M374 4 q14-14 28 0 z" fill="#e5484d" stroke={GOLD} strokeWidth="1.5" />
+      </g>
+    </svg>
+  );
+}
+
+export function Mahabali({ size = 96 }) {
+  return (
+    <svg viewBox="0 0 100 130" width={size} height={size * 1.3} aria-hidden="true">
+      <g className="sa-sway" style={{ transformOrigin: "78px 70px" }}>
+        <line x1="78" y1="70" x2="78" y2="14" stroke="#7a5230" strokeWidth="3" />
+        <path d="M52 22 Q78 -2 104 22 Z" fill="#c8a24a" stroke={INK} strokeWidth="2" />
+        <path d="M58 22 l4 8 M70 22 l2 9 M86 22 l-2 9 M98 22 l-4 8" stroke="#8a6a2a" strokeWidth="1.5" />
+      </g>
+      <ellipse cx="44" cy="96" rx="30" ry="28" fill="#f2c18d" stroke={INK} strokeWidth="2" />
+      <path d="M16 104 Q44 124 72 104 L70 126 H18 Z" fill="#fff8e7" stroke={INK} strokeWidth="2" />
+      <path d="M18 112 H70" stroke={GOLD} strokeWidth="3" />
+      <circle cx="44" cy="52" r="20" fill="#f2c18d" stroke={INK} strokeWidth="2" />
+      <path d="M26 40 L30 14 L38 30 L44 8 L50 30 L58 14 L62 40 Z" fill={GOLD} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="44" cy="26" r="3" fill="#e5484d" />
+      <circle cx="37" cy="52" r="2.4" fill={INK} /><circle cx="51" cy="52" r="2.4" fill={INK} />
+      <path d="M34 60 q5-5 10 0 q5-5 10 0 q-5 6 -10 2 q-5 4 -10-2z" fill={INK} />
+      <path d="M38 66 q6 4 12 0" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M44 72 v10" stroke={GOLD} strokeWidth="5" strokeLinecap="round" />
+      <g className="sa-wave" style={{ transformOrigin: "18px 82px" }}>
+        <path d="M18 82 L4 60" stroke="#f2c18d" strokeWidth="8" strokeLinecap="round" />
+        <circle cx="4" cy="58" r="5" fill="#f2c18d" stroke={INK} strokeWidth="1.5" />
+      </g>
+    </svg>
+  );
+}
+
+/** Pookkalam — a traditional Onam flower carpet, drawn ring by ring like the real thing (8 / 16-fold symmetry):
+ *  green leaf border · marigold arches on chrysanthemum yellow · thumba-white band with chethi-red dots ·
+ *  an eight-point star of maroon and kakka-poovu purple · white thumba petals · a lit nilavilakku at the heart. */
+export function Pookalam({ size = 110 }) {
+  const R = Math.PI / 180;
+  const P = (r, a) => [r * Math.sin(a * R), -r * Math.cos(a * R)];
+  const f = (n) => n.toFixed(2);
+  const pts = (list) => list.map(([x, y]) => `${f(x)},${f(y)}`).join(" ");
+  // a petal / arch between two angles, bulging out to radius r1
+  const arch = (r0, r1, a0, a1) => {
+    const [x0, y0] = P(r0, a0), [x1, y1] = P(r0, a1), [cx, cy] = P(r1 * 1.08, (a0 + a1) / 2), [tx, ty] = P(r1, (a0 + a1) / 2);
+    return `M${f(x0)} ${f(y0)} Q${f(cx * 0.92 + x0 * 0.08)} ${f(cy * 0.92 + y0 * 0.08)} ${f(tx)} ${f(ty)} Q${f(cx * 0.92 + x1 * 0.08)} ${f(cy * 0.92 + y1 * 0.08)} ${f(x1)} ${f(y1)} Z`;
+  };
+  const kite = (r0, r1, a, half) => pts([P(r0, a), P((r0 + r1) / 2, a - half), P(r1, a), P((r0 + r1) / 2, a + half)]);
+  const leaves = Array.from({ length: 32 }, (_, i) => i * 11.25);
+  const arches = Array.from({ length: 16 }, (_, i) => i * 22.5);
+  return (
+    <svg viewBox="-64 -64 128 128" width={size} height={size} aria-hidden="true">
+      {/* leaf border */}
+      <circle r="61" fill="#1f5a1c" />
+      {leaves.map((a, i) => <polygon key={`l${i}`} points={pts([P(55, a - 5), P(63, a), P(55, a + 5)])} fill={i % 2 ? "#3c8f2f" : "#2e7a26"} />)}
+      {/* chrysanthemum yellow ring with marigold-orange arches */}
+      <circle r="55" fill="#ffc300" />
+      {arches.map((a, i) => <path key={`a${i}`} d={arch(42, 54, a + 1.5, a + 21)} fill={i % 2 ? "#ff7b00" : "#e85d04"} />)}
+      {arches.map((a, i) => <circle key={`ad${i}`} cx={f(P(48, a + 11.25)[0])} cy={f(P(48, a + 11.25)[1])} r="1.6" fill="#ffe8a3" />)}
+      <circle r="42" fill="none" stroke="#7a1f1f" strokeWidth="1.2" />
+      {/* thumba white band with chethi red dots */}
+      <circle r="41.4" fill="#fffaf0" />
+      {Array.from({ length: 32 }, (_, i) => { const [x, y] = P(38, i * 11.25); return <circle key={`d${i}`} cx={f(x)} cy={f(y)} r="1.7" fill="#d00000" />; })}
+      <circle r="34.6" fill="none" stroke="#7a1f1f" strokeWidth="1.2" />
+      {/* eight-point star: maroon and purple diamonds on yellow */}
+      <circle r="34" fill="#ffd60a" />
+      {Array.from({ length: 8 }, (_, i) => <polygon key={`k${i}`} points={kite(13, 33.5, i * 45, 13)} fill="#9d0208" />)}
+      {Array.from({ length: 8 }, (_, i) => <polygon key={`p${i}`} points={kite(16, 29, i * 45 + 22.5, 9)} fill="#7b2cbf" />)}
+      {Array.from({ length: 8 }, (_, i) => <polygon key={`pi${i}`} points={kite(19, 26, i * 45 + 22.5, 4.5)} fill="#c77dff" />)}
+      {/* orange disc with white thumba petals */}
+      <circle r="14" fill="#ff8500" stroke="#7a1f1f" strokeWidth="1" />
+      {Array.from({ length: 12 }, (_, i) => <path key={`t${i}`} d={arch(6.5, 13, i * 30 + 3, i * 30 + 27)} fill="#ffffff" />)}
+      {/* nilavilakku at the centre */}
+      <circle r="6.8" fill="#d00000" />
+      <circle r="4.6" fill="#ffe066" />
+      <path d="M0 -4.8 C2.2 -2.4 2 0.4 0 1.4 C-2 0.4 -2.2 -2.4 0 -4.8Z" fill="#ff9e00" className="sa-glow" />
+      <rect x="-2.4" y="1.4" width="4.8" height="1.6" rx=".8" fill="#b8860b" />
+    </svg>
+  );
+}
+
+export function Palm({ size = 120, flip }) {
+  return (
+    <svg viewBox="0 0 100 160" width={size} height={size * 1.6} aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <path d="M48 160 Q40 100 60 40" stroke="#8a5a32" strokeWidth="9" fill="none" strokeLinecap="round" />
+      {[110, 90, 70, 55].map((y) => <path key={y} d={`M${44 + (160 - y) * 0.1} ${y} h10`} stroke="#6e4426" strokeWidth="2" />)}
+      <g className="sa-sway" style={{ transformOrigin: "60px 40px" }}>
+        {[-150, -110, -70, -30, 10, 50, 90].map((r, i) => (
+          <path key={r} d="M60 40 q22 -6 44 10 q-20 -2 -44 -6z" fill={i % 2 ? "#3f9a3f" : "#2f7d32"} transform={`rotate(${r} 60 40)`} />
+        ))}
+        <circle cx="55" cy="46" r="5" fill="#7a4e22" /><circle cx="64" cy="47" r="5" fill="#7a4e22" /><circle cx="59" cy="53" r="5" fill="#6a421c" />
+      </g>
+    </svg>
+  );
+}
+
+/* ───────── Republic Day / Independence Day ───────── */
+export function Chakra({ size = 30, color = NAVY, spin = true }) {
+  // 24 spokes, a hub and the small dots between spokes on the rim
+  return (
+    <svg viewBox="-12 -12 24 24" width={size} height={size} x={-size / 2} y={-size / 2} aria-hidden="true" className={spin ? "sa-spin" : ""} overflow="visible">
+      <circle r="10.6" fill="none" stroke={color} strokeWidth="1.2" />
+      {Array.from({ length: 24 }, (_, i) => <path key={i} d="M0 -1.6 L0.55 -6 L0 -10.4 L-0.55 -6 Z" fill={color} transform={`rotate(${i * 15})`} />)}
+      {Array.from({ length: 24 }, (_, i) => <circle key={`d${i}`} cx="0" cy="-10.1" r=".45" fill={color} transform={`rotate(${i * 15 + 7.5})`} />)}
+      <circle r="1.9" fill={color} />
+    </svg>
+  );
+}
+
+/** Indian national flag: 3:2 cloth, three equal bands (saffron, white, India green) and a navy Ashoka Chakra with 24
+ *  spokes whose diameter is ¾ of the white band, centred. The cloth ripples (SMIL), the pole stays still. */
+export function IndianFlag({ size = 110 }) {
+  const x0 = 10, x1 = 100, y0 = 10, band = 20; // cloth 90 × 60 → 3:2
+  const wave = (top, bot, k) => {
+    const a = 3.2 * k;
+    return `M${x0} ${top} C${x0 + 30} ${top - a * 0.6} ${x0 + 60} ${top + a} ${x1} ${top + a * 0.3} L${x1} ${bot + a * 0.3} C${x0 + 60} ${bot + a} ${x0 + 30} ${bot - a * 0.6} ${x0} ${bot} Z`;
+  };
+  const colors = [SAFFRON, "#ffffff", GREEN];
+  return (
+    <svg viewBox="0 0 110 160" width={size} height={size * (160 / 110)} aria-hidden="true">
+      <defs>
+        <linearGradient id="flag-light" x1="0" x2="1"><stop offset="0" stopColor="#000" stopOpacity=".10" /><stop offset=".45" stopColor="#fff" stopOpacity=".18" /><stop offset="1" stopColor="#000" stopOpacity=".12" /></linearGradient>
+      </defs>
+      <rect x="5" y="4" width="4" height="154" rx="2" fill="#9aa0a6" />
+      <circle cx="7" cy="5" r="4" fill={GOLD} />
+      {colors.map((c, i) => {
+        const top = y0 + i * band;
+        const a = wave(top, top + band, 1);
+        const b = wave(top, top + band, -1);
+        return <path key={c} d={a} fill={c} stroke={i === 1 ? "#e6e6e6" : "none"} strokeWidth=".3"><animate attributeName="d" dur="2.6s" repeatCount="indefinite" values={`${a};${b};${a}`} /></path>;
+      })}
+      <g transform={`translate(${(x0 + x1) / 2} ${y0 + band * 1.5})`}><Chakra size={band * 0.75} spin={false} /></g>
+      <path d={wave(y0, y0 + band * 3, 1)} fill="url(#flag-light)"><animate attributeName="d" dur="2.6s" repeatCount="indefinite" values={`${wave(y0, y0 + band * 3, 1)};${wave(y0, y0 + band * 3, -1)};${wave(y0, y0 + band * 3, 1)}`} /></path>
+    </svg>
+  );
+}
+
+export function Kite({ size = 70, colors = [SAFFRON, "#fff", GREEN] }) {
+  return (
+    <svg viewBox="0 0 60 140" width={size} height={size * 2.3} aria-hidden="true" className="sa-kite" style={{ transformOrigin: "30px 130px" }}>
+      <path d="M30 2 L56 30 L30 58 L4 30 Z" fill={colors[1]} stroke={INK} strokeWidth="1.5" />
+      <path d="M30 2 L56 30 L4 30 Z" fill={colors[0]} />
+      <path d="M4 30 L56 30 L30 58 Z" fill={colors[2]} opacity=".95" />
+      <path d="M30 2 V58 M4 30 H56" stroke={INK} strokeWidth="1" opacity=".5" />
+      <path d="M30 58 l-6 10 h12z" fill={colors[0]} />
+      <path d="M30 68 Q20 100 36 138" stroke="#c9cdd2" strokeWidth="1" fill="none" />
+    </svg>
+  );
+}
+
+/* ───────── Ramadan / Eid ───────── */
+export function MosqueSkyline({ width = 640 }) {
+  const fill = "rgba(18, 22, 26, .55)";
+  return (
+    <svg viewBox="0 0 640 140" width={width} height={width * 0.22} aria-hidden="true" preserveAspectRatio="xMidYMax meet">
+      <g fill={fill}>
+        <rect x="40" y="40" width="10" height="100" /><path d="M36 40 h18 l-9-16z" /><circle cx="45" cy="20" r="3" />
+        <path d="M90 140 V90 q0-34 40-50 q40 16 40 50 V140z" />
+        <rect x="200" y="20" width="12" height="120" /><path d="M195 20 h22 l-11-18z" />
+        <path d="M240 140 V100 q0-50 70-70 q70 20 70 70 V140z" />
+        <path d="M300 30 q10-12 20 0" />
+        <rect x="408" y="30" width="12" height="110" /><path d="M403 30 h22 l-11-18z" />
+        <path d="M450 140 V96 q0-30 36-44 q36 14 36 44 V140z" />
+        <rect x="560" y="50" width="10" height="90" /><path d="M556 50 h18 l-9-16z" />
+        <rect x="0" y="128" width="640" height="12" />
+      </g>
+      {[[120, 110], [140, 110], [290, 112], [320, 112], [470, 112], [500, 112]].map(([x, y]) => (
+        <rect key={x} className="sa-flicker-soft" x={x} y={y} width="7" height="14" rx="3.5" fill="#ffd27a" opacity=".85" />
+      ))}
+      <path d="M310 4 a9 9 0 1 0 8 13 a7 7 0 1 1 -8-13z" fill="#f6dc8a" />
+    </svg>
+  );
+}
+
+/* ───────── Diwali / New Year ───────── */
+export function Rocket({ size = 26 }) {
+  return (
+    <svg viewBox="0 0 20 60" width={size * 0.5} height={size * 1.5} aria-hidden="true">
+      <path d="M10 0 L14 10 V26 H6 V10 Z" fill="#e5484d" stroke={INK} strokeWidth="1" />
+      <path d="M10 26 V58" stroke="#c9a24c" strokeWidth="1.5" />
+      <path className="sa-flame" style={{ transformOrigin: "10px 26px" }} d="M6 26 Q10 40 14 26 Z" fill="#ffd27a" />
+    </svg>
+  );
+}
+
+export function SkyLantern({ size = 34 }) {
+  return (
+    <svg viewBox="0 0 40 52" width={size} height={size * 1.3} aria-hidden="true">
+      <defs><radialGradient id="sky-l" cx=".5" cy=".75"><stop offset="0" stopColor="#fff2b0" /><stop offset="1" stopColor="#ff9f2e" /></radialGradient></defs>
+      <path d="M6 4 H34 L30 44 H10 Z" fill="url(#sky-l)" opacity=".92" />
+      <path d="M6 4 H34" stroke="#c0632b" strokeWidth="2" />
+      <ellipse className="sa-flicker-soft" cx="20" cy="42" rx="5" ry="3" fill="#fff8d6" />
+    </svg>
+  );
+}
+
+export function Rangoli({ size = 100 }) {
+  const petals = (n, r, color, w, h) => Array.from({ length: n }, (_, i) => <ellipse key={`${r}${i}`} cx="0" cy={-r} rx={w} ry={h} fill={color} transform={`rotate(${(i / n) * 360})`} />);
+  return (
+    <svg viewBox="-50 -50 100 100" width={size} height={size} aria-hidden="true">
+      <g className="sa-spin-slow">
+        {petals(8, 30, "#e5484d", 9, 16)}
+        {petals(8, 30, "#ffd23f", 4, 9)}
+        {petals(16, 44, "#c04bd6", 3, 5)}
+        {petals(8, 16, "#29aae4", 5, 9)}
+      </g>
+      <circle r="8" fill="#ff9f2e" /><circle r="3.5" fill="#fff3b0" className="sa-flicker-soft" />
+    </svg>
+  );
+}
+
+/* ───────── Vishu ───────── */
+export function Nilavilakku({ size = 70 }) {
+  const flames = [22, 30, 38, 46, 54];
+  return (
+    <svg viewBox="0 0 76 120" width={size} height={size * 1.6} aria-hidden="true">
+      <defs><radialGradient id="nila-glow"><stop offset="0" stopColor="#ffd27a" stopOpacity=".65" /><stop offset="1" stopColor="#ffd27a" stopOpacity="0" /></radialGradient></defs>
+      <ellipse cx="38" cy="22" rx="34" ry="18" fill="url(#nila-glow)" className="sa-flicker-soft" />
+      {flames.map((x, i) => (
+        <path key={x} className="sa-flame" style={{ transformOrigin: `${x}px 30px`, animationDelay: `${i * 0.07}s` }} d={`M${x} 14 q5 9 0 16 q-5-7 0-16z`} fill="#ff9f2e" />
+      ))}
+      <path d="M10 32 Q38 44 66 32 L60 38 Q38 48 16 38 Z" fill="#d4a017" stroke="#9c7410" strokeWidth="1.5" />
+      <rect x="35" y="44" width="6" height="52" fill="#d4a017" />
+      <ellipse cx="38" cy="60" rx="8" ry="3" fill="#b8860b" /><ellipse cx="38" cy="76" rx="9" ry="3" fill="#b8860b" />
+      <path d="M18 112 Q38 92 58 112 Z" fill="#d4a017" stroke="#9c7410" strokeWidth="1.5" />
+      <rect x="14" y="110" width="48" height="6" rx="3" fill="#b8860b" />
+    </svg>
+  );
+}
+
+/* ───────── Easter ───────── */
+/** Pastel butterfly (Easter): wings flap with a cheap CSS scaleX. */
+export function Butterfly({ size = 28, color = "#ffb3d9", accent = "#b3e5ff" }) {
+  return (
+    <svg viewBox="-20 -16 40 32" width={size} height={size * 0.8} aria-hidden="true" overflow="visible">
+      <g className="sa-flap">
+        <path d="M0 0 C-6 -14 -20 -14 -18 -2 C-17 4 -8 4 0 0Z" fill={color} stroke={INK} strokeWidth=".8" />
+        <path d="M0 0 C-5 6 -14 12 -12 4 C-11 1 -6 1 0 0Z" fill={accent} stroke={INK} strokeWidth=".8" />
+        <path d="M0 0 C6 -14 20 -14 18 -2 C17 4 8 4 0 0Z" fill={color} stroke={INK} strokeWidth=".8" />
+        <path d="M0 0 C5 6 14 12 12 4 C11 1 6 1 0 0Z" fill={accent} stroke={INK} strokeWidth=".8" />
+        <circle cx="-10" cy="-6" r="2" fill="#fff" opacity=".8" /><circle cx="10" cy="-6" r="2" fill="#fff" opacity=".8" />
+      </g>
+      <path d="M0 -6 V7" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+      <path d="M0 -6 q-3 -5 -5 -6 M0 -6 q3 -5 5 -6" stroke={INK} strokeWidth=".8" fill="none" />
+    </svg>
+  );
+}
+
+/** Easter basket with painted eggs. */
+export function EasterBasket({ size = 70 }) {
+  return (
+    <svg viewBox="0 0 80 70" width={size} height={size * 0.875} aria-hidden="true">
+      <path d="M14 30 Q40 -6 66 30" stroke="#a0703c" strokeWidth="4" fill="none" />
+      {[["#ffb3d9", 24], ["#b3e5ff", 36], ["#fff0a6", 48], ["#c8ffb3", 58]].map(([c, x], i) => <ellipse key={x} cx={x} cy={30 - (i % 2) * 3} rx="7" ry="9" fill={c} stroke={INK} strokeWidth="1.4" />)}
+      <path d="M8 32 H72 L64 64 Q40 70 16 64 Z" fill="#c98b4b" stroke={INK} strokeWidth="1.6" />
+      {[40, 48, 56].map((y) => <path key={y} d={`M${12 + (y - 32) / 4} ${y} H${68 - (y - 32) / 4}`} stroke="#8a5a2b" strokeWidth="1.4" />)}
+      {[20, 32, 44, 56].map((x) => <path key={x} d={`M${x} 33 V63`} stroke="#8a5a2b" strokeWidth="1.2" opacity=".7" />)}
+      <path d="M8 32 Q40 40 72 32" stroke="#7bc96f" strokeWidth="3" fill="none" />
+    </svg>
+  );
+}
+
+export function HatchingChick({ size = 64 }) {
+  return (
+    <svg viewBox="0 0 64 70" width={size} height={size * 1.1} aria-hidden="true">
+      <g className="sa-peek">
+        <circle cx="32" cy="30" r="14" fill="#ffd93d" stroke={INK} strokeWidth="2" />
+        <circle cx="27" cy="27" r="2" fill={INK} /><circle cx="37" cy="27" r="2" fill={INK} />
+        <path d="M30 32 l2 4 2-4z" fill="#ff9f2e" />
+        <path d="M30 16 q2-6 4 0" stroke="#ffb703" strokeWidth="2" fill="none" />
+      </g>
+      <path d="M12 40 l6 -6 6 6 6 -6 6 6 6 -6 6 6 6 -6 V52 Q32 76 12 52 Z" fill="#fff" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M18 50 q6 4 12 0 M36 54 q6 3 10 -1" stroke="#ffb3d9" strokeWidth="2.5" fill="none" />
+    </svg>
+  );
+}
+
+/* ───────── Christmas ───────── */
+export function Snowman({ size = 70 }) {
+  return (
+    <svg viewBox="0 0 80 110" width={size} height={size * 1.38} aria-hidden="true">
+      <circle cx="40" cy="80" r="24" fill="#fff" stroke="#cfe3ee" strokeWidth="2" />
+      <circle cx="40" cy="40" r="17" fill="#fff" stroke="#cfe3ee" strokeWidth="2" />
+      <rect x="27" y="14" width="26" height="8" rx="2" fill={INK} /><rect x="31" y="0" width="18" height="16" rx="2" fill={INK} />
+      <rect x="31" y="11" width="18" height="4" fill="#e5484d" />
+      <circle cx="34" cy="37" r="2.2" fill={INK} /><circle cx="46" cy="37" r="2.2" fill={INK} />
+      <path d="M40 41 l12 3 -12 2z" fill="#ff8a3d" />
+      <path d="M33 47 q7 5 14 0" stroke={INK} strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M24 56 q16 8 32 0 l-2 8 q-14 5 -28 0z" fill="#e5484d" />
+      {[72, 82, 92].map((y) => <circle key={y} cx="40" cy={y} r="2.4" fill={INK} />)}
+      <path d="M18 74 L4 62" stroke="#7a5230" strokeWidth="3" strokeLinecap="round" />
+      <g className="sa-wave" style={{ transformOrigin: "62px 74px" }}><path d="M62 74 L78 58 M74 62 l4 -2 M72 64 l1 4" stroke="#7a5230" strokeWidth="3" strokeLinecap="round" /></g>
+    </svg>
+  );
+}
+
+export const TRI = [SAFFRON, "#ffffff", GREEN];

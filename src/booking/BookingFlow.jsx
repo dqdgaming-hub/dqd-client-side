@@ -1,0 +1,430 @@
+import { GoogleLogin } from "@react-oauth/google";
+import { AnimatePresence, motion } from "framer-motion";
+import { Cake, CalendarDays, Check, Clock, Hourglass, MessageCircle, Minus, PhoneCall, Plus, Search, Sparkles, UserPlus, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../lib/api";
+import { CONTACT, LIMITS } from "../lib/constants";
+import { useSite, useToast, useAuth } from "../lib/context";
+import { clean, fmtDate, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
+import { emailFromGoogleCredential, visitorContext } from "../lib/visitor";
+import { Button, Field, Info, ItemArt, Segmented } from "../components/ui";
+
+
+function Step({ n, title, info, children, done }) {
+  return (
+    <motion.section layout initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} style={{ padding: "18px 0", borderBottom: "1px dashed var(--line-strong)" }}>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <span style={{ width: 26, height: 26, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, background: done ? "var(--mint)" : "var(--surface-3)", color: done ? "var(--on-accent)" : "var(--text-2)", transition: "all .3s" }}>
+          {done ? <Check size={15} /> : n}
+        </span>
+        <h4 style={{ fontSize: 16.5 }}>{title}</h4>
+        {info && <Info>{info}</Info>}
+      </div>
+      {children}
+    </motion.section>
+  );
+}
+
+function Counter({ value, min = 1, max = 10, onChange }) {
+  return (
+    <div className="row" style={{ gap: 14 }}>
+      <button type="button" className="btn icon" disabled={value <= min} onClick={() => onChange(value - 1)} aria-label="Fewer"><Minus size={18} /></button>
+      <motion.span key={value} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ fontFamily: "var(--display)", fontSize: 34, fontWeight: 800, minWidth: 44, textAlign: "center" }}>{value}</motion.span>
+      <button type="button" className="btn icon" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label="More"><Plus size={18} /></button>
+      <div className="row" style={{ gap: 4, marginLeft: 6, flexWrap: "wrap" }}>
+        {Array.from({ length: Math.min(max, 12) }, (_, i) => (
+          <motion.span key={i} animate={{ scale: i < value ? 1 : 0.7, opacity: i < value ? 1 : 0.25 }} style={{ color: i < value ? "var(--mint)" : "var(--muted)" }}><Users size={15} /></motion.span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Item picker for when the flow is opened without a specific item (dashboard / admin). */
+function ItemPicker({ kind, setKind, onPick, catalog }) {
+  const list = catalog[kind] || [];
+  return (
+    <div className="stack" style={{ gap: 14 }}>
+      <div style={{ overflowX: "auto" }}>
+        <Segmented value={kind} onChange={setKind} layoutId="kindpick" options={[
+          { value: "game", label: "Games" }, { value: "event", label: "Events" }, { value: "combo", label: "Combos" },
+        ]} />
+      </div>
+      {!list.length ? <p className="muted">Nothing available here right now.</p> : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 12 }}>
+          {list.map((it) => (
+            <motion.button whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }} key={it.id} type="button" onClick={() => onPick(it)} className="card" style={{ padding: 8, textAlign: "left", cursor: "pointer" }}>
+              <ItemArt item={it} ratio="16/11" radius={14} icon={kind === "event" ? "trophy" : kind === "combo" ? "package" : kind === "space" ? "clapperboard" : undefined} />
+              <div style={{ padding: "8px 4px 2px", fontWeight: 700, fontSize: 14 }}>{clean(it.title || it.name)}</div>
+              <div className="muted" style={{ padding: "0 4px 4px", fontSize: 12.5 }}>
+                {kind === "event" ? fmtDate(it.date) : kind === "combo" ? inr(it.price) : kind === "space" ? `${inr(it.hourly_rate)}/hr` : `${inr(it.default_rate)}/hr`}
+              </div>
+            </motion.button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomerPicker({ value, onChange }) {
+  const [mode, setMode] = useState(value?.user ? "account" : "guest");
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState([]);
+  useEffect(() => {
+    if (mode !== "account") return;
+    const t = setTimeout(() => api.get("/admin/user-search", { params: { q } }).then((r) => setRes(r.data)).catch(() => {}), 220);
+    return () => clearTimeout(t);
+  }, [q, mode]);
+  return (
+    <div className="stack">
+      <Segmented value={mode} onChange={(m) => { setMode(m); onChange({}); }} layoutId="custmode" options={[{ value: "account", label: "Has an account" }, { value: "guest", label: "Guest / walk-in" }]} />
+      {mode === "account" ? (
+        value?.user ? (
+          <div className="card pad row between" style={{ padding: 14 }}>
+            <div><b>{value.user.full_name}</b><div className="muted" style={{ fontSize: 13 }}>{value.user.email || value.user.phone} · {value.user.loyalty_points} pts</div></div>
+            <button type="button" className="btn sm" onClick={() => onChange({})}>Change</button>
+          </div>
+        ) : (
+          <>
+            <div className="input-wrap"><Search size={17} /><input className="input" placeholder="Search name, email or mobile" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            <div className="stack" style={{ gap: 6, maxHeight: 220, overflow: "auto" }}>
+              {res.map((u) => (
+                <button type="button" key={u.id} className="btn" style={{ justifyContent: "space-between", height: "auto", padding: "10px 14px", borderRadius: 14 }} onClick={() => onChange({ user: u })}>
+                  <span style={{ textAlign: "left" }}><b>{u.full_name}</b><br /><span className="muted" style={{ fontSize: 12.5 }}>{u.email || u.phone}</span></span>
+                  <UserPlus size={16} />
+                </button>
+              ))}
+              {!res.length && <span className="hint">No matching customers.</span>}
+            </div>
+          </>
+        )
+      ) : (
+        <div className="form-grid">
+          <Field label="Guest name" required><input className="input" value={value.guest_name || ""} onChange={(e) => onChange({ ...value, guest_name: e.target.value })} /></Field>
+          <Field label="Mobile" required><input className="input" inputMode="tel" value={value.guest_phone || ""} onChange={(e) => onChange({ ...value, guest_phone: e.target.value })} /></Field>
+          <Field label="Email (optional)" className="full" info="If given, the guest gets the e-ticket by email."><input className="input" type="email" value={value.guest_email || ""} onChange={(e) => onChange({ ...value, guest_email: e.target.value })} /></Field>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * mode: "guest" → WhatsApp enquiry (logged as a lead)
+ *       "member" → real booking for the signed-in user
+ *       "admin" → booking on behalf of a customer or walk-in guest
+ */
+export default function BookingFlow({ mode = "member", kind: initialKind = "game", item: initialItem = null, onDone }) {
+  const toast = useToast();
+  const { site, googleId } = useSite() || {};
+  const GOOGLE_ON = !!googleId;
+  const [kind, setKind] = useState(initialKind);
+  const [item, setItem] = useState(initialItem);
+  const [catalog, setCatalog] = useState({});
+  const [players, setPlayers] = useState(1);
+  const [date, setDate] = useState(null);
+  const [hours, setHours] = useState(1);
+  const [time, setTime] = useState(null);
+  const [custom, setCustom] = useState(false);
+  const [slots, setSlots] = useState(null);
+  const [names, setNames] = useState([{ name: "", phone: "" }]);
+  const [contact, setContact] = useState({ phone: "", email: "", browser_email: "" });
+  const [customer, setCustomer] = useState({});
+  const [autoApprove, setAutoApprove] = useState(true);
+  const [quote, setQuote] = useState(null);
+  const [quoteErr, setQuoteErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+
+  useEffect(() => {
+    if (initialItem) return;
+    api.get("/home").then((r) => setCatalog({ game: r.data.games, event: r.data.events, combo: r.data.combos })).catch(() => {});
+  }, [initialItem]);
+
+  const maxPlayers = !item ? 1 : kind === "game" ? item.max_players : kind === "combo" ? item.max_players : kind === "space" ? item.capacity : Math.min(item.seats_left || 1, 20);
+  const maxHours = site?.max_hours || LIMITS.maxBookingHours;
+  const needsHours = kind === "game" || kind === "space";
+  const fixedDate = kind === "event";
+  const effHours = kind === "combo" ? item?.duration_hours || 1 : needsHours ? hours : 1;
+
+  // reset when item changes
+  useEffect(() => {
+    setPlayers(1); setTime(null); setSlots(null); setQuote(null); setCustom(false);
+    setDate(item && kind === "event" ? item.date : null);
+  }, [item, kind]);
+  useEffect(() => { if (players > maxPlayers) setPlayers(maxPlayers || 1); }, [maxPlayers]); // eslint-disable-line
+  useEffect(() => {
+    setNames((n) => Array.from({ length: players }, (_, i) => n[i] || { name: "", phone: "" }));
+  }, [players]);
+
+  const days = useMemo(() => {
+    const out = [];
+    const now = new Date();
+    const n = mode === "admin" ? 30 : site?.max_days_ahead || LIMITS.maxDaysAhead;
+    for (let i = 0; i < Math.min(n, LIMITS.maxDaysAhead); i++) { const d = new Date(now); d.setDate(now.getDate() + i); out.push(d); }
+    return out;
+  }, [site, mode]);
+
+  // slots for the date
+  useEffect(() => {
+    if (!item || !date) return;
+    setSlots(null);
+    api.get("/slots", { params: { kind, id: item.id, date, players, hours: effHours } })
+      .then((r) => {
+        setSlots(r.data.slots);
+        if (kind === "event") setTime(r.data.slots[0]?.time);
+        else if (time && !custom && !r.data.slots.find((s) => s.time === time && s.available)) setTime(null);
+      })
+      .catch((e) => toast.error(e.message));
+  }, [item, kind, date, players, effHours]); // eslint-disable-line
+
+  // live quote
+  useEffect(() => {
+    setQuote(null); setQuoteErr("");
+    if (!item || !date || !time) return;
+    const t = setTimeout(() => {
+      api.post("/quote", { kind, item_id: item.id, date, time, hours: effHours, players })
+        .then((r) => { setQuote(r.data); if (!r.data.available) setQuoteErr("That time is fully booked — try another."); })
+        .catch((e) => setQuoteErr(e.message));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [item, kind, date, time, effHours, players]);
+
+  const ready = item && date && time && quote?.available;
+
+  const { user: me, setUser: setMe } = useAuth() || {};
+  const [usePoints, setUsePoints] = useState(false);
+  const claimMin = site?.loyalty_claim_min || 100;
+  const pointValue = Number(site?.loyalty_point_value || 1);
+  const canClaim = mode === "member" && (kind === "game" || kind === "combo") && (me?.loyalty_points || 0) >= claimMin;
+  const claimPts = canClaim && quote ? Math.max(0, Math.min(Math.floor(me.loyalty_points / claimMin) * claimMin, Math.floor(Number(quote.total) / pointValue / claimMin) * claimMin)) : 0;
+
+  async function submit() {
+    if (!ready) return;
+    setBusy(true);
+    try {
+      if (mode === "guest") {
+        if (!contact.phone) { toast.error("Add your mobile number so we can confirm."); return; }
+        const r = await api.post("/track/guest-booking", { ...visitorContext(), kind, item_id: item.id, date, time, players, phone: contact.phone, email: contact.email, browser_email: contact.browser_email });
+        window.open(r.data.whatsapp_url, "_blank", "noopener");
+        setDone({ guest: true, url: r.data.whatsapp_url });
+      } else {
+        const payload = { kind, item_id: item.id, date, time, hours: effHours, players, player_list: names.filter((n) => n.name.trim()) };
+        let r;
+        if (mode === "admin") {
+          if (!customer.user && !(customer.guest_name && customer.guest_phone)) { toast.error("Choose a customer or add guest details."); return; }
+          r = await api.post("/admin/bookings", { ...payload, user_id: customer.user?.id, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
+        } else {
+          r = await api.post("/me/bookings", { ...payload, use_points: usePoints && claimPts > 0 });
+          if (r.data.points_redeemed) api.get("/auth/me").then((x) => setMe?.(x.data)).catch(() => {});
+        }
+        setDone({ booking: r.data });
+        onDone?.(r.data);
+      }
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} style={{ textAlign: "center", padding: "26px 8px" }}>
+        <motion.div initial={{ scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", bounce: 0.5 }}
+          style={{ width: 84, height: 84, borderRadius: 28, margin: "0 auto 18px", display: "grid", placeItems: "center", background: "var(--ice)", color: "var(--on-accent)", boxShadow: "var(--glow)" }}>
+          {done.guest ? <MessageCircle size={40} /> : <Check size={42} />}
+        </motion.div>
+        {done.guest ? (
+          <>
+            <h3 style={{ fontSize: 24 }}>WhatsApp is opening…</h3>
+            <p className="muted" style={{ margin: "8px auto 18px", maxWidth: 380 }}>Just hit send — our team will confirm your slot. Didn't open? Use the button below.</p>
+            <a className="btn whatsapp lg" href={done.url} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} /> Open WhatsApp</a>
+          </>
+        ) : (
+          <>
+            <h3 style={{ fontSize: 24 }}>{done.booking.status === "approved" ? "Booking confirmed!" : "Booking placed!"}</h3>
+            <p className="muted" style={{ margin: "8px 0 4px" }}>Booking ID <b className="gradient-text" style={{ fontSize: 18 }}>{done.booking.code}</b></p>
+            <p className="muted" style={{ maxWidth: 420, margin: "0 auto 16px" }}>
+              {done.booking.status === "approved" ? "The e-ticket has been emailed." : "We'll approve it shortly and email your PDF ticket with a QR code."}
+            </p>
+            <div className="card" style={{ padding: 14, maxWidth: 440, margin: "0 auto", background: "var(--lime-soft)", border: "1px solid transparent", color: "var(--text)" }}>
+              <PhoneCall size={16} style={{ verticalAlign: -3, color: "var(--lime)" }} /> <b>Once the order is placed, please call</b> <a href={`tel:${site?.phone || CONTACT.phone}`} style={{ color: "var(--lime)", fontWeight: 700 }}>{site?.phone || CONTACT.phone}</a> <b>to confirm your booking slot.</b> Payment is collected at the venue.
+            </div>
+          </>
+        )}
+      </motion.div>
+    );
+  }
+
+  return (
+    <div>
+      {!initialItem && (
+        <Step n={1} title={item ? `Selected: ${clean(item.title || item.name)}` : "What would you like to book?"} done={!!item}>
+          {item ? <button type="button" className="btn sm" onClick={() => setItem(null)}>Change</button> : <ItemPicker kind={kind} setKind={setKind} onPick={setItem} catalog={catalog} />}
+        </Step>
+      )}
+      <AnimatePresence>
+        {item && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            {mode === "admin" && (
+              <Step n={<Users size={13} />} title="Who is this booking for?" done={!!(customer.user || (customer.guest_name && customer.guest_phone))} info="Pick a registered customer to give them loyalty points, or add a walk-in guest.">
+                <CustomerPicker value={customer} onChange={setCustomer} />
+              </Step>
+            )}
+            <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={kind === "combo" ? `This pack covers up to ${item.max_players} players.` : kind === "event" ? `${item.seats_left} seats left.` : `Up to ${maxPlayers} on this ${kind === "space" ? "space" : "game"}.`}>
+              <Counter value={players} max={Math.max(1, maxPlayers)} onChange={setPlayers} />
+            </Step>
+
+            <Step n={initialItem ? 2 : 3} title={fixedDate ? "Event date" : "Pick a date"} done={!!date}>
+              {fixedDate ? (
+                <div className="chip on" style={{ display: "inline-block" }}>
+                  <div className="small">{fmtDate(item.date, { weekday: "short" })}</div>
+                  <div className="big">{new Date(item.date + "T00:00").getDate()}</div>
+                  <div className="small">{fmtDate(item.date, { month: "short" })}</div>
+                </div>
+              ) : (
+                <div className="chips">
+                  {days.map((d, i) => {
+                    const v = isoDate(d);
+                    return (
+                      <motion.button whileTap={{ scale: 0.94 }} type="button" key={v} className={`chip ${date === v ? "on" : ""}`} onClick={() => { setDate(v); setTime(null); setCustom(false); }}>
+                        <div className="small">{i === 0 ? "Today" : i === 1 ? "Tmrw" : d.toLocaleDateString("en-IN", { weekday: "short" })}</div>
+                        <div className="big">{d.getDate()}</div>
+                        <div className="small">{d.toLocaleDateString("en-IN", { month: "short" })}</div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+            </Step>
+
+            {needsHours && (
+              <Step n={initialItem ? 3 : 4} title="How long?" done info="Longer sessions are priced hour by hour — happy-hour discounts apply automatically.">
+                <div className="chips">
+                  {Array.from({ length: maxHours }, (_, i) => i + 1).map((h) => (
+                    <button type="button" key={h} className={`chip time-chip ${hours === h ? "on" : ""}`} onClick={() => setHours(h)}><Hourglass size={13} style={{ verticalAlign: -2 }} /> {h} hr{h > 1 ? "s" : ""}</button>
+                  ))}
+                </div>
+              </Step>
+            )}
+
+            {date && (
+              <Step n={initialItem ? (needsHours ? 4 : 3) : needsHours ? 5 : 4} title={fixedDate ? "Event time" : "Pick a start time"} done={!!time}
+                info={fixedDate ? null : "Faded times are taken. Tap “Custom” to start at any minute, e.g. 4:30 PM."}>
+                {!slots ? <div className="row">{[1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ width: 92, height: 46 }} />)}</div> : (
+                  <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>
+                    {slots.map((s) => (
+                      <motion.button whileTap={{ scale: 0.94 }} type="button" key={s.time} disabled={!s.available} title={s.past ? "Already passed" : !s.available ? "Fully booked" : ""}
+                        className={`chip time-chip ${!s.available ? "off" : ""} ${time === s.time && !custom ? "on" : ""}`} onClick={() => { setCustom(false); setTime(s.time); }}>
+                        {s.happy_hour && s.available && <span className="tag">-{s.happy_hour}%</span>}
+                        {fmtTime(s.time)}
+                      </motion.button>
+                    ))}
+                    {!fixedDate && (
+                      <button type="button" className={`chip time-chip ${custom ? "on" : ""}`} onClick={() => { setCustom(true); setTime(null); }}><Clock size={13} style={{ verticalAlign: -2 }} /> Custom</button>
+                    )}
+                  </div>
+                )}
+                {custom && (
+                  <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="row" style={{ marginTop: 10, maxWidth: 300 }}>
+                    <input type="time" className="input" step={300} value={time || ""} onChange={(e) => setTime(e.target.value)} aria-label="Custom start time" />
+                  </motion.div>
+                )}
+              </Step>
+            )}
+
+            {time && mode !== "guest" && (
+              <Step n={<Users size={13} />} title="Player names" done={names.some((n) => n.name.trim())} info="Optional, but helps us set up your screen and greet everyone by name. Mobile numbers are optional.">
+                <div className="stack" style={{ gap: 8 }}>
+                  {names.map((p, i) => (
+                    <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} className="row">
+                      <span className="pill" style={{ minWidth: 34, justifyContent: "center" }}>{i + 1}</span>
+                      <input className="input" placeholder={i === 0 ? "Your name" : `Player ${i + 1} name`} value={p.name} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                      <input className="input hide-sm" style={{ maxWidth: 190 }} placeholder="Mobile (optional)" inputMode="tel" value={p.phone} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
+                    </motion.div>
+                  ))}
+                </div>
+              </Step>
+            )}
+
+            {time && mode === "guest" && (
+              <Step n={<PhoneCall size={13} />} title="Your contact" done={!!contact.phone} info="We only use this to confirm your slot on WhatsApp.">
+                <div className="form-grid">
+                  <Field label="Mobile number" required><input className="input" inputMode="tel" placeholder="98765 43210" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></Field>
+                  <Field label="Email (optional)"><input className="input" type="email" placeholder="you@email.com" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
+                  {GOOGLE_ON && !contact.browser_email && (
+                    <div className="full row wrap" style={{ gap: 10 }}>
+                      <span className="hint">Or fill it from your Google account:</span>
+                      <GoogleLogin size="medium" shape="pill" text="continue_with" onSuccess={(r) => { const em = emailFromGoogleCredential(r.credential); setContact((c) => ({ ...c, email: c.email || em, browser_email: em })); }} onError={() => {}} />
+                    </div>
+                  )}
+                </div>
+              </Step>
+            )}
+
+            {mode === "admin" && time && (
+              <label className="check" style={{ marginTop: 14 }}><input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} /> Approve now and email the ticket <Info>Leave on for walk-ins and phone bookings you've already confirmed.</Info></label>
+            )}
+
+            {/* summary */}
+            <AnimatePresence>
+              {time && (
+                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="card" style={{ marginTop: 18, padding: 18, background: "var(--surface-2)" }}>
+                  <div className="row between wrap" style={{ gap: 8 }}>
+                    <div>
+                      <div className="eyebrow">{KIND_LABEL[kind]}</div>
+                      <div style={{ fontWeight: 750, fontSize: 17 }}>{clean(item.title || item.name)}</div>
+                      <div className="muted row wrap" style={{ fontSize: 13.5, gap: 12, marginTop: 4 }}>
+                        <span><CalendarDays size={13} style={{ verticalAlign: -2 }} /> {fmtDate(date)}</span>
+                        <span><Clock size={13} style={{ verticalAlign: -2 }} /> {fmtTime(time)} · {effHours}h</span>
+                        <span><Users size={13} style={{ verticalAlign: -2 }} /> {players}</span>
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      {quote ? (
+                        <>
+                          {Number(quote.discount) > 0 && <div className="pill lime" style={{ marginBottom: 4 }}><Sparkles size={12} /> You save {inr(quote.discount)}</div>}
+                          <div style={{ fontFamily: "var(--display)", fontSize: 30, fontWeight: 800 }}>{inr(quote.total)}</div>
+                          <div className="hint">Pay at the venue</div>
+                        </>
+                      ) : quoteErr ? <span className="err">{quoteErr}</span> : <div className="skeleton" style={{ width: 110, height: 36 }} />}
+                    </div>
+                  </div>
+                  {canClaim && (
+                    <label className="check" style={{ marginTop: 12, padding: "10px 12px", borderRadius: 14, background: "var(--mint-soft)", width: "100%" }}>
+                      <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} disabled={!claimPts} />
+                      <span><b>Claim my points</b> — {claimPts ? `use ${claimPts} of your ${me.loyalty_points} points for ${inr(claimPts * pointValue)} off` : `this booking is too small to use ${claimMin} points`}</span>
+                    </label>
+                  )}
+                  {quote?.lines?.some((l) => l.birthday) && (
+                    <div className="bday-applied"><Cake size={16} /> <span><b>Birthday treat applied</b> — {inr(quote.lines.find((l) => l.birthday).discount)} off. Happy birthday!</span></div>
+                  )}
+                  {quote?.lines?.length > 1 && (
+                    <details style={{ marginTop: 10 }}>
+                      <summary className="hint" style={{ cursor: "pointer" }}>Price breakdown</summary>
+                      <div className="stack" style={{ gap: 4, marginTop: 8, fontSize: 13.5 }}>
+                        {quote.lines.map((l, i) => l.birthday ? (
+                          <div key={i} className="row between" style={{ color: "var(--primary-ink)" }}><span><Cake size={13} style={{ verticalAlign: -2 }} /> {l.label}</span><span>−{inr(l.discount)}</span></div>
+                        ) : (
+                          <div key={i} className="row between"><span className="muted">{l.label} · {inr(l.rate)}{kind === "game" ? ` × ${l.players}` : ""}{l.happy_hour ? ` · ${l.happy_hour}` : ""}</span><span>{Number(l.discount) > 0 && <s className="muted">{inr(l.amount)}</s>} {inr(l.amount - l.discount)}</span></div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  {mode !== "guest" && (
+                    <p className="hint" style={{ marginTop: 12 }}><PhoneCall size={12} style={{ verticalAlign: -1 }} /> Once the order is placed, make a call to <b>{site?.phone || CONTACT.phone}</b> and confirm your booking slot.</p>
+                  )}
+                  <Button className={`${mode === "guest" ? "whatsapp" : "primary"} lg block`} style={{ marginTop: 14 }} loading={busy} disabled={!ready} onClick={submit}>
+                    {mode === "guest" ? <><MessageCircle size={18} /> Book on WhatsApp</> : mode === "admin" ? <><Check size={18} /> Create booking</> : <><Check size={18} /> Confirm booking</>}
+                  </Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

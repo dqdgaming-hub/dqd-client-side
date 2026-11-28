@@ -1,245 +1,215 @@
-import React from "react";
-import Navbar from './Navbar'
-import Footer from './Footer'
-import PageLoader from '../Loader/PageLoader'
-import HeroSlider from "./home/HeroSlider";
-import EventSection from "./home/EventSection";
-import ComboSection from "./home/ComboSection";
-import CategorySection from "./home/CategorySection";
-import StatsSection from "./home/StatsSection";
-import AboutSection from "./home/AboutSection";
-import MapAndEnquiry from './home/MapAndEnquiry'
+import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
+import { ArrowRight, CalendarDays, Gamepad2, Home, LayoutDashboard, LogIn, Moon, Radio, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useAuth, useSite, useTheme } from "../lib/context";
+import { BRAND, CONTACT, FOOTER_COLUMNS, HOURS, NAV_LINKS } from "../lib/constants";
+import { openHours } from "../lib/format";
+import { trackVisit } from "../lib/visitor";
+import { SocialLinks } from "./Social";
+import { Logo } from "./ui";
 
-const CSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+/** Graphite backdrop with static topographic contour lines (one SVG mask, no per-frame work). */
+export function Ambient() {
+  return <div className="ambient" aria-hidden="true" />;
+}
 
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  html { scroll-behavior: smooth; }
-
-  body {
-    background: #05040A;
-    color: #e2d9f3;
-    font-family: 'Rajdhani', 'Inter', sans-serif;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  /* ── Scrollbar ─────────────────────────────────── */
-  ::-webkit-scrollbar { width: 5px; }
-  ::-webkit-scrollbar-track { background: #05040A; }
-  ::-webkit-scrollbar-thumb {
-    background: linear-gradient(to bottom, #7A2CFF, #D4AF37);
-    border-radius: 999px;
-  }
-
-  /* ── Layout shell ──────────────────────────────── */
-  .dqd-layout {
-    display: flex;
-    flex-direction: column;
-    min-height: 100vh;
-    background: #05040A;
-    position: relative;
-    overflow-x: hidden;
-  }
-
-  /* fixed noise grain overlay */
-  .dqd-layout::before {
-    content: '';
-    position: fixed; inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
-    opacity: 0.022;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  /* global dot-grid background */
-  .dqd-layout::after {
-    content: '';
-    position: fixed; inset: 0;
-    background-image: radial-gradient(circle, rgba(185,194,217,1) 1px, transparent 1px);
-    background-size: 30px 30px;
-    opacity: 0.028;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  /* ── Main content area ─────────────────────────── */
-  .dqd-main {
-    flex: 1;
-    position: relative;
-    z-index: 1;
-    background: transparent;
-  }
-
-  /* ── Section spacing ───────────────────────────── */
-  .dqd-main > * {
-    position: relative;
-  }
-
-
-
-  /* ── Ambient orbs (fixed, behind everything) ───── */
-  .dqd-orb {
-    position: fixed;
-    border-radius: 50%;
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(90px);
-  }
-  .dqd-orb-1 {
-    width: min(560px, 80vw); height: min(560px, 80vw);
-    top: -12%; left: -8%;
-    background: radial-gradient(circle, rgba(122,44,255,0.14) 0%, transparent 70%);
-  }
-  .dqd-orb-2 {
-    width: min(440px, 70vw); height: min(440px, 70vw);
-    top: 40%; right: -6%;
-    background: radial-gradient(circle, rgba(212,175,55,0.08) 0%, transparent 70%);
-  }
-  .dqd-orb-3 {
-    width: min(380px, 65vw); height: min(380px, 65vw);
-    bottom: 10%; left: 15%;
-    background: radial-gradient(circle, rgba(0,245,255,0.05) 0%, transparent 70%);
-  }
-
-  /* ── Global section padding utility ───────────── */
-  .dqd-section {
-    padding: clamp(48px, 7vw, 96px) clamp(16px, 5vw, 80px);
-  }
-
-  /* ── Horizontal rule between sections ─────────── */
-  .dqd-hr {
-    border: none;
-    height: 1px;
-    margin: 0;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(122,44,255,0.35) 25%,
-      rgba(212,175,55,0.28) 50%,
-      rgba(122,44,255,0.35) 75%,
-      transparent
-    );
-  }
-
-  /* ── Utility: clip-path chamfer ────────────────── */
-  .clip-sm  { clip-path: polygon(0 0, calc(100% - 8px)  0, 100% 8px,  100% 100%, 8px  100%, 0 calc(100% - 8px));  }
-  .clip-md  { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
-  .clip-lg  { clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 20px 100%, 0 calc(100% - 20px)); }
-
-  /* ── Typography resets ─────────────────────────── */
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Orbitron', monospace;
-    color: #F4D886;
-    line-height: 1.1;
-  }
-  p { line-height: 1.6; }
-  a { color: inherit; text-decoration: none; }
-  button { font-family: inherit; }
-  img { display: block; max-width: 100%; }
-
-  /* ── Selection highlight ───────────────────────── */
-  ::selection {
-    background: rgba(122,44,255,0.38);
-    color: #F4D886;
-  }
-
-  /* ── Focus rings ───────────────────────────────── */
-  :focus-visible {
-    outline: 2px solid rgba(192,132,252,0.7);
-    outline-offset: 3px;
-  }
-
-  /* ── Reduced motion ────────────────────────────── */
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
-    }
-    html { scroll-behavior: auto; }
-  }
-
-  /* ── Responsive base ───────────────────────────── */
-  @media (max-width: 640px) {
-    .dqd-section { padding: clamp(32px, 6vw, 56px) clamp(14px, 4vw, 24px); }
-    .dqd-layout::before,
-    .dqd-layout::after,
-    .dqd-orb { display: none; }
-  }
-`;
-
-/**
- * Layout — Home shell
- *
- * While `homeData` hasn't arrived yet (or the browser is offline),
- * the PageLoader (full-screen overlay with playable mini-games) is
- * shown on top of the shell. The shell and its sections stay mounted
- * underneath so the page is ready the moment loading finishes and
- * the overlay fades out.
- */
-export default function Layout({ homeData }) {
-  /* ── Network status ─────────────────────────────────────
-     If the browser goes offline (or was already offline on
-     mount), treat that the same as isLoading and keep the
-     PageLoader overlay up. Content underneath stays mounted
-     so the page is ready the instant connectivity returns. */
-  const [isOffline, setIsOffline] = React.useState(
-    typeof navigator !== "undefined" ? !navigator.onLine : false
+export function ThemeToggle() {
+  const { theme, toggle } = useTheme();
+  return (
+    <button type="button" className="btn icon theme-toggle" onClick={toggle} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={theme === "dark" ? "Light mode" : "Dark mode"}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={theme} initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7 }} transition={{ duration: 0.18 }} style={{ display: "grid" }}>
+          {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
   );
+}
 
-  React.useEffect(() => {
-    const handleOffline = () => setIsOffline(true);
-    const handleOnline = () => setIsOffline(false);
+const LINKS = NAV_LINKS;
 
-    window.addEventListener("offline", handleOffline);
-    window.addEventListener("online", handleOnline);
+function dashPath(user) {
+  return user?.role === "user" ? "/dashboard" : "/admin";
+}
 
-    return () => {
-      window.removeEventListener("offline", handleOffline);
-      window.removeEventListener("online", handleOnline);
-    };
+/** Two-line burger that morphs into an X. */
+export function Burger({ open, onClick }) {
+  return (
+    <button type="button" className="burger" onClick={onClick} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="m-menu">
+      <i aria-hidden="true"><span /><span /></i>
+    </button>
+  );
+}
+
+const menuList = { show: { transition: { staggerChildren: 0.045, delayChildren: 0.08 } } };
+const menuItem = { hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } } };
+
+/** Full-screen phone/tablet menu: big condensed links over a contour field. */
+export function MobileMenu({ open, onClose }) {
+  const { user } = useAuth();
+  const { site } = useSite() || {};
+  const loc = useLocation();
+  useEffect(() => { if (open) onClose(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const k = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [open, onClose]);
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div id="m-menu" className="m-menu topo topo-band" role="dialog" aria-modal="true" aria-label="Menu"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
+          <div className="m-menu-head">
+            <Link to="/" aria-label="DQD Gaming Hub home" onClick={onClose}><Logo size={30} /></Link>
+            <div className="row" style={{ gap: 8 }}>
+              <ThemeToggle />
+              <Burger open onClick={onClose} />
+            </div>
+          </div>
+          <motion.ul className="m-menu-links" variants={menuList} initial="hidden" animate="show">
+            {[{ to: "/", label: "Home" }, ...LINKS].map((l, i) => (
+              <motion.li key={l.to} variants={menuItem}>
+                <NavLink to={l.to} end={l.to === "/"} className={({ isActive }) => (isActive ? "on" : "")} onClick={onClose}>
+                  <small>{String(i + 1).padStart(2, "0")}</small>{l.label}{l.live && <span className="live-dot big" aria-label="live" />}
+                </NavLink>
+              </motion.li>
+            ))}
+          </motion.ul>
+          <motion.div className="m-menu-foot" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.35 }}>
+            <Link className="btn primary lg block" to={user ? dashPath(user) : "/login"} onClick={onClose}>
+              {user ? <><LayoutDashboard size={18} /> Open dashboard</> : <><LogIn size={18} /> Sign in / Create account</>}
+            </Link>
+            <div className="m-menu-meta">
+              <span>Open daily {openHours(site, HOURS)}</span>
+              <SocialLinks site={site} />
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
+
+function Navbar() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    // Passive listener that only flips a boolean; React skips re-renders while the value is unchanged.
+    const f = () => setScrolled(window.scrollY > 12);
+    f();
+    window.addEventListener("scroll", f, { passive: true });
+    return () => window.removeEventListener("scroll", f);
   }, []);
+  return (
+    <header className={`site-nav ${scrolled ? "scrolled" : ""}`}>
+      <div className="container">
+        <nav className="nav-row" aria-label="Main">
+          <Link to="/" aria-label="DQD Gaming Hub home"><Logo size={32} /></Link>
+          <div className="nav-links">
+            {LINKS.map((l) => (
+              <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-link ${isActive ? "on" : ""} ${l.live ? "is-live" : ""}`}>{l.live && <span className="live-dot" aria-hidden="true" />}{l.label}</NavLink>
+            ))}
+          </div>
+          <div className="nav-actions">
+            <ThemeToggle />
+            {user ? (
+              <Link className="btn primary sm nav-cta" to={dashPath(user)}><LayoutDashboard size={15} /> Dashboard</Link>
+            ) : (
+              <Link className="btn primary sm nav-cta" to="/login">Sign in <ArrowRight size={15} className="arrow" /></Link>
+            )}
+            <span className="nav-burger"><Burger open={open} onClick={() => setOpen((o) => !o)} /></span>
+          </div>
+        </nav>
+      </div>
+      <MobileMenu open={open} onClose={() => setOpen(false)} />
+    </header>
+  );
+}
 
-  const isLoading = !homeData;
-  const showLoader = isLoading || isOffline;
+function BottomDock() {
+  const { user } = useAuth();
+  const items = [
+    { to: "/", icon: Home, label: "Home", end: true },
+    { to: "/games", icon: Gamepad2, label: "Games" },
+    { to: "/events", icon: CalendarDays, label: "Events" },
+    { to: "/live", icon: Radio, label: "Live" },
+    user ? { to: dashPath(user), icon: LayoutDashboard, label: "Me" } : { to: "/login", icon: LogIn, label: "Sign in" },
+  ];
+  return (
+    <nav className="dock" aria-label="Quick">
+      {items.map(({ to, icon: I, label, end }) => (
+        <NavLink key={to} to={to} end={end} className={({ isActive }) => `dock-i ${isActive ? "on" : ""}`}>
+          <I size={20} /><span>{label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
 
-  // Content underneath renders against a safe fallback shape while
-  // homeData is still loading, so it stays mounted (not unmounted/
-  // remounted) once real data arrives — same as the overlay pattern.
-  const data = homeData || {};
+function Footer() {
+  const { site } = useSite() || {};
+  const year = new Date().getFullYear();
+  const cols = FOOTER_COLUMNS;
+  return (
+    <footer className="site-footer topo topo-band">
+      <div className="container foot-inner">
+        <div className="foot-grid">
+          <div className="foot-brand">
+            <Logo size={38} />
+            <p className="muted">{BRAND.tagline} — PS5, VR, racing sims, PC eSports, board games and a private mini theatre.</p>
+            <p className="foot-address">{site?.address || CONTACT.address}</p>
+            <SocialLinks site={site} />
+          </div>
+          {cols.map((c) => (
+            <nav key={c.h} className="foot-col" aria-label={c.h}>
+              <h4>{c.h}</h4>
+              <ul>
+                {c.links.map(([to, label]) => <li key={to}><Link to={to} className="foot-a">{label}</Link></li>)}
+              </ul>
+            </nav>
+          ))}
+        </div>
+        <div className="foot-word" aria-hidden="true">DQD Gaming</div>
+        <div className="foot-bottom muted">
+          <span>© {year} {BRAND.name}, {BRAND.city}. All rights reserved.</span>
+          <span>Open daily {openHours(site, HOURS)} · Play fair, play kind.</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
 
+function ScrollBar() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
+  return <motion.div className="scroll-bar" style={{ scaleX }} aria-hidden="true" />;
+}
+
+export default function PublicLayout() {
+  const loc = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); trackVisit(); }, [loc.pathname]);
   return (
     <>
-      <style>{CSS}</style>
-
-      {/* ambient background orbs */}
-      <div className="dqd-orb dqd-orb-1" aria-hidden="true" />
-      <div className="dqd-orb dqd-orb-2" aria-hidden="true" />
-      <div className="dqd-orb dqd-orb-3" aria-hidden="true" />
-
-      <div className="dqd-layout">
-        <Navbar />
-
-        <main className="dqd-main">
-          {/* Events first: they're time-limited, so they get the top spot. */}
-          <HeroSlider banners={data.banners} />
-          <EventSection events={data.events} />
-          <CategorySection categories={data.categories} />
-          <ComboSection combos={data.combo_packs} />
-          <StatsSection stats={data.stats} />
-          <div id="about"><AboutSection stats={data.stats} /></div>
-          <div id="enquiry"><MapAndEnquiry /></div>
-        </main>
-
-        <Footer />
-      </div>
-
-      {/* Full-screen overlay — sits above everything (z-index: 9999)
-          while content underneath stays mounted and ready.
-          Shows while homeData hasn't loaded yet OR when the browser
-          detects the device has gone offline. */}
-      {showLoader && <PageLoader isOffline={isOffline} />}
+      <a href="#main" className="skip-link">Skip to content</a>
+      <ScrollBar />
+      <Navbar />
+      <main id="main">
+        <AnimatePresence mode="wait">
+          <motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
+      </main>
+      <Footer />
+      <BottomDock />
     </>
   );
 }
