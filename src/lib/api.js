@@ -34,14 +34,20 @@ api.interceptors.request.use((config) => {
 
 let refreshing = null;
 
+const quotaHit = (headers) => {
+  if (headers?.["x-email-quota"] === "exhausted") window.dispatchEvent(new CustomEvent("dqd-email-quota"));
+};
+
 api.interceptors.response.use(
   (r) => {
+    quotaHit(r.headers);
     if (r.config._tracked) track(-1);
     healthBus.dispatchEvent(new CustomEvent("up"));
     return r;
   },
   async (error) => {
     const { config, response } = error;
+    quotaHit(response?.headers);
     if (config?._tracked) { config._tracked = false; track(-1); }
     if (!response || [502, 503, 504].includes(response.status)) {
       healthBus.dispatchEvent(new CustomEvent("down"));

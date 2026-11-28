@@ -14,6 +14,7 @@ import { api, download } from "../../lib/api";
 import { useAuth, useToast } from "../../lib/context";
 import { clean, fmtDate, fmtDateTime, fmtTime, inr, KIND_LABEL, timeAgo } from "../../lib/format";
 import { useSeo } from "../../lib/seo";
+import { EmailUsageCard, useEmailUsage } from "../../components/EmailQuota";
 import PersonDetail, { DeviceIcon, deviceText } from "./PersonDetail";
 
 import Select from "../../components/Select";
@@ -102,6 +103,7 @@ export function AdminDashboard() {
         <Stat icon={Eye} label="Visitors (7d)" value={k.visitors_7d} hint={`${k.leads_7d} WhatsApp leads`} tone="mint" i={5} />
       </div>
       {can("users") && <OnlineNow />}
+      <DashEmailUsage />
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))" }}>
         <Panel title="Bookings & revenue — last 30 days" info="Counts every active booking by its play date. Revenue includes unpaid bookings.">
           <div style={{ height: 240 }}>
@@ -413,5 +415,22 @@ export function AdminScanner() {
       </Panel>
       <style>{`#qr-reader video{object-fit:cover;width:100%!important;height:100%!important}#qr-reader img,#qr-reader__dashboard{display:none!important}`}</style>
     </div>
+  );
+}
+
+/** Dashboard: emails sent today / this month against the plan limits. */
+function DashEmailUsage() {
+  const { data } = useEmailUsage();
+  if (!data) return null;
+  return (
+    <Panel title="Email usage" info="Resend plan limits: emails a day and a month. Sign-in codes, passwords and tickets always get a share of each day.">
+      <EmailUsageCard usage={data} />
+      {data.recent?.length > 0 && (
+        <details className="eq-recent">
+          <summary>Last {data.recent.length} emails</summary>
+          <ul>{data.recent.map((e, i) => <li key={i}><span className={`eq-dot ${e.status}`} />{e.subject || e.template}<small>{e.to} · {e.status} · {new Date(e.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</small></li>)}</ul>
+        </details>
+      )}
+    </Panel>
   );
 }

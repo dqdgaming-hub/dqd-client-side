@@ -1916,3 +1916,29 @@ a.g-chip:hover { border-color: var(--primary); }
 .note-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px 50px; }
 .notify-grid .segmented { display: flex; width: 100%; }
 .notify-grid .segmented button { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
+
+
+/* ── email usage (Resend plan limits) ── */
+.eq-card { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--line); }
+.eq-card.compact { padding: 12px; gap: 8px; }
+.eq-card.exhausted { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, var(--surface-2)); }
+.eq-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.eq-card.exhausted .eq-title { color: var(--danger); }
+.eq-meter { display: grid; gap: 5px; }
+.eq-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.eq-num { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.eq-num b { color: var(--text); font-size: 14px; }
+.eq-bar { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.eq-bar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .4s var(--ease); }
+.eq-bar.warn i { background: #f59e0b; }
+.eq-bar.full i { background: var(--danger); }
+.eq-warn { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .35); }
+.eq-warn.full { background: color-mix(in srgb, var(--danger) 9%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.eq-recent { margin-top: 10px; }
+.eq-recent summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.eq-recent ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.eq-recent li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; font-size: 13px; }
+.eq-recent li small { grid-column: 2; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--success); }
+.eq-dot.blocked { background: var(--danger); }
+.eq-dot.failed { background: #f59e0b; }

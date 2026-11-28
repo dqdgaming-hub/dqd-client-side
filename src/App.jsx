@@ -1,4 +1,5 @@
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import EmailQuotaAlert from "./components/EmailQuota";
 import {
   Archive, Cake, Footprints, Megaphone, CalendarCheck, Coins, Gamepad2, Gauge, Gift, Home as HomeIcon, LayoutDashboard, MonitorPlay, Package, PartyPopper, Plus, Radar,
   MessageSquareHeart, Radio, ScanLine, ScrollText, ShieldAlert, ShieldCheck, Sparkles, Ticket, Trophy, User, UserRound, Users, UtensilsCrossed, Wallet,
@@ -198,6 +199,7 @@ export default function App() {
     <>
       <Ambient />
       <TopProgress />
+      <EmailQuotaAlert />
       <SeasonLayer />
       {/* Always mounted so the route tree never remounts; Google buttons only render once the id has loaded. */}
       <GoogleOAuthProvider clientId={googleId || "not-configured"}>{routes}</GoogleOAuthProvider>

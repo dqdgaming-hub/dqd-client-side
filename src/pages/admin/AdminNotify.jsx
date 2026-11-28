@@ -7,6 +7,7 @@ import { useToast } from "../../lib/context";
 import { bytes, fmtDateTime } from "../../lib/format";
 import { useSeo } from "../../lib/seo";
 import { Panel } from "./AdminCore";
+import { EmailUsageCard, useEmailUsage } from "../../components/EmailQuota";
 
 const FILTERS = [
   { key: "booked_within_days", label: "Booked in the last", unit: "days", placeholder: "30" },
@@ -63,6 +64,7 @@ export function AdminNotify() {
   const [errors, setErrors] = useState({});
   const [history, setHistory] = useState(null);
   const fileRef = useRef(null);
+  const { data: usage, reload: reloadUsage } = useEmailUsage();
 
   const audience = useMemo(() => ({ scope, ...(scope === "filtered" ? { filters } : {}), ...(scope === "selected" ? { users: picked.map((u) => u.id) } : {}) }), [scope, filters, picked]);
   const loadHistory = useCallback(() => api.get("/admin/broadcasts").then((r) => setHistory(r.data.results)).catch(() => setHistory([])), []);
@@ -92,6 +94,7 @@ export function AdminNotify() {
       toast.ok(`Sent to ${r.data.recipients} player${r.data.recipients === 1 ? "" : "s"}${channels.includes("email") ? " — emails are going out now" : ""}`);
       setForm({ subject: "", message: "", link: "" }); setFile(null); setPicked([]);
       loadHistory();
+      reloadUsage();
     } catch (ex) {
       setErrors(Object.fromEntries(Object.entries(ex.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])));
       toast.error(ex.message);
@@ -154,6 +157,14 @@ export function AdminNotify() {
                 </>
               ) : <span className="hint">Counting…</span>}
             </div>
+            {channels.includes("email") && usage && preview && (
+              usage.remaining_bulk_today <= 0
+                ? <div className="eq-warn full">Today's email limit is used up. In-app notifications go out now; the emails will be sent automatically after the limit resets.</div>
+                : preview.with_email > usage.remaining_bulk_today
+                  ? <div className="eq-warn">Only {usage.remaining_bulk_today} email{usage.remaining_bulk_today === 1 ? "" : "s"} can go out today. The other {preview.with_email - usage.remaining_bulk_today} will be sent automatically after the limit resets.</div>
+                  : null
+            )}
+            <EmailUsageCard usage={usage} compact />
             <Button className="primary block" loading={busy} onClick={send} disabled={!form.subject.trim() || !form.message.trim() || !preview?.count}><Send size={16} /> Send now</Button>
           </div>
         </Panel>
