@@ -16,6 +16,7 @@ import { clean, fmtDate, fmtDateTime, fmtTime, inr, KIND_LABEL, timeAgo } from "
 import { useSeo } from "../../lib/seo";
 import { EmailUsageCard, useEmailUsage } from "../../components/EmailQuota";
 import PersonDetail, { DeviceIcon, deviceText } from "./PersonDetail";
+import WhatsAppSend from "../../components/WhatsAppSend";
 
 import Select from "../../components/Select";
 export const CHART = ["var(--ice)", "var(--mint)", "var(--lime)", "#F59E0B", "#34D399", "#94A3B8"];
@@ -213,6 +214,8 @@ export function BookingDetail({ code, onClose, onChanged }) {
   const [b, setB] = useState(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
+  const [payOpen, setPayOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState("cash");
   const toast = useToast();
   const { user } = useAuth();
   useEffect(() => { if (code) { setB(null); api.get(`/admin/bookings/${code}`).then((r) => { setB(r.data); setNote(r.data.admin_note || ""); }).catch((e) => toast.error(e.message)); } }, [code]); // eslint-disable-line
@@ -229,7 +232,7 @@ export function BookingDetail({ code, onClose, onChanged }) {
     try { await api.delete(`/admin/bookings/${code}`); toast.ok("Deleted"); onChanged?.(); onClose(); } catch (e) { toast.error(e.message); }
   };
   return (
-    <Modal open={!!code} onClose={onClose} wide title={b ? `${clean(b.item_title)}` : "Booking"} subtitle={b ? `${b.code} · ${KIND_LABEL[b.kind]} · booked ${fmtDateTime(b.created_at)} via ${b.source}` : ""}>
+    <Modal open={!!code} onClose={() => { if (!payOpen) onClose(); }} wide title={b ? `${clean(b.item_title)}` : "Booking"} subtitle={b ? `${b.code} · ${KIND_LABEL[b.kind]} · booked ${fmtDateTime(b.created_at)} via ${b.source}` : ""}>
       {!b ? <Skeleton h={260} /> : (
         <div className="stack" style={{ gap: 16 }}>
           <div className="row wrap" style={{ gap: 8 }}>
@@ -261,17 +264,29 @@ export function BookingDetail({ code, onClose, onChanged }) {
             {["pending", "approved"].includes(b.status) && <Button className="lime" loading={busy === "check-in"} onClick={() => act("check-in")}><ScanLine size={16} /> Check in</Button>}
             {["approved", "checked_in"].includes(b.status) && <Button loading={busy === "complete"} onClick={() => act("complete")}><CheckCircle2 size={16} /> Complete</Button>}
             {b.payment_status !== "paid" ? (
-              <Button loading={busy === "paid"} onClick={() => { const m = prompt("Payment method (cash / upi / card)", "cash"); if (m) act("paid", { method: m }); }}><IndianRupee size={16} /> Mark paid</Button>
+              <Button loading={busy === "paid"} onClick={() => { setPayMethod("cash"); setPayOpen(true); }}><IndianRupee size={16} /> Mark paid</Button>
             ) : <Button className="ghost" loading={busy === "unpaid"} onClick={() => act("unpaid")}>Mark unpaid</Button>}
             {["approved", "checked_in", "completed"].includes(b.status) && <Button className="ghost" onClick={() => download(`/tickets/${b.code}.pdf`, `DQD-ticket-${b.code}.pdf`)}><Download size={16} /> Ticket</Button>}
             {["approved", "checked_in"].includes(b.status) && <Button className="ghost" loading={busy === "resend"} onClick={() => act("resend")}>Resend ticket</Button>}
+            {b.customer_phone && !["cancelled", "rejected"].includes(b.status) && <WhatsAppSend code={b.code} phone={b.customer_phone} />}
             <div className="spacer" />
             {["pending", "approved"].includes(b.status) && <Button className="danger" loading={busy === "reject"} onClick={() => act("reject")}><XCircle size={16} /> Reject</Button>}
             {!["cancelled", "rejected", "completed"].includes(b.status) && <Button className="danger" loading={busy === "cancel"} onClick={() => act("cancel")}><X size={16} /> Cancel</Button>}
             {user?.role === "super_admin" && <button className="btn icon danger" onClick={del} aria-label="Delete booking"><Trash2 size={16} /></button>}
           </div>
+          {!b.customer_phone && !["cancelled", "rejected"].includes(b.status) && (
+            <div className="card" style={{ padding: 12, background: "var(--surface-2)", maxWidth: 360 }}>
+              <WhatsAppSend code={b.code} phone="" onPhoneSaved={(p) => setB((x) => ({ ...x, customer_phone: p }))} />
+            </div>
+          )}
         </div>
       )}
+      <Modal open={payOpen} onClose={() => setPayOpen(false)} icon={<IndianRupee size={18} />} title="Mark as paid" subtitle={b ? `${b.code} · ${b.customer_name} · ${inr(b.total)}` : ""}
+        footer={<><button className="btn ghost" onClick={() => setPayOpen(false)}>Cancel</button><Button className="primary" loading={busy === "paid"} onClick={async () => { await act("paid", { method: payMethod }); setPayOpen(false); }}><Check size={16} /> Confirm payment</Button></>}>
+        <Field label="Payment method">
+          <Segmented value={payMethod} onChange={setPayMethod} layoutId="paymethod" options={[{ value: "cash", label: "Cash" }, { value: "upi", label: "UPI" }, { value: "card", label: "Card" }]} />
+        </Field>
+      </Modal>
     </Modal>
   );
 }

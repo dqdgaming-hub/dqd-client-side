@@ -8,6 +8,7 @@ import { useSite, useToast, useAuth } from "../lib/context";
 import { clean, fmtDate, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
 import { emailFromGoogleCredential, visitorContext } from "../lib/visitor";
 import { Button, Field, Info, ItemArt, Segmented } from "../components/ui";
+import WhatsAppSend from "../components/WhatsAppSend";
 
 
 function Step({ n, title, info, children, done }) {
@@ -81,10 +82,17 @@ function CustomerPicker({ value, onChange }) {
       <Segmented value={mode} onChange={(m) => { setMode(m); onChange({}); }} layoutId="custmode" options={[{ value: "account", label: "Has an account" }, { value: "guest", label: "Guest / walk-in" }]} />
       {mode === "account" ? (
         value?.user ? (
-          <div className="card pad row between" style={{ padding: 14 }}>
-            <div><b>{value.user.full_name}</b><div className="muted" style={{ fontSize: 13 }}>{value.user.email || value.user.phone} · {value.user.loyalty_points} pts</div></div>
-            <button type="button" className="btn sm" onClick={() => onChange({})}>Change</button>
-          </div>
+          <>
+            <div className="card pad row between" style={{ padding: 14 }}>
+              <div><b>{value.user.full_name}</b><div className="muted" style={{ fontSize: 13 }}>{value.user.email || value.user.phone} · {value.user.loyalty_points} pts</div></div>
+              <button type="button" className="btn sm" onClick={() => onChange({})}>Change</button>
+            </div>
+            {!value.user.phone && (
+              <Field label="WhatsApp number" info="This customer has no mobile number on file. Add it to send the booking confirmation and ticket on WhatsApp — it's saved to their account.">
+                <input className="input" inputMode="tel" placeholder="98765 43210" value={value.whatsapp_phone || ""} onChange={(e) => onChange({ ...value, whatsapp_phone: e.target.value })} />
+              </Field>
+            )}
+          </>
         ) : (
           <>
             <div className="input-wrap"><Search size={17} /><input className="input" placeholder="Search name, email or mobile" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -215,7 +223,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
         let r;
         if (mode === "admin") {
           if (!customer.user && !(customer.guest_name && customer.guest_phone)) { toast.error("Choose a customer or add guest details."); return; }
-          r = await api.post("/admin/bookings", { ...payload, user_id: customer.user?.id, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
+          r = await api.post("/admin/bookings", { ...payload, user_id: customer.user?.id, whatsapp_phone: customer.user && !customer.user.phone ? customer.whatsapp_phone : undefined, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
         } else {
           r = await api.post("/me/bookings", { ...payload, use_points: usePoints && claimPts > 0 });
           if (r.data.points_redeemed) api.get("/auth/me").then((x) => setMe?.(x.data)).catch(() => {});
@@ -248,8 +256,19 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
             <h3 style={{ fontSize: 24 }}>{done.booking.status === "approved" ? "Booking confirmed!" : "Booking placed!"}</h3>
             <p className="muted" style={{ margin: "8px 0 4px" }}>Booking ID <b className="gradient-text" style={{ fontSize: 18 }}>{done.booking.code}</b></p>
             <p className="muted" style={{ maxWidth: 420, margin: "0 auto 16px" }}>
-              {done.booking.status === "approved" ? "The e-ticket has been emailed." : "We'll approve it shortly and email your PDF ticket with a QR code."}
+              {mode === "admin"
+                ? done.booking.status === "approved"
+                  ? `The e-ticket has been emailed${done.booking.customer_email ? ` to ${done.booking.customer_email}` : ""}. Send the confirmation and ticket on WhatsApp too.`
+                  : "Approve it to email the ticket. You can already send the booking details on WhatsApp."
+                : done.booking.status === "approved" ? "The e-ticket has been emailed." : "We'll approve it shortly and email your PDF ticket with a QR code."}
             </p>
+            {mode === "admin" && (
+              <div style={{ maxWidth: 340, margin: "0 auto 16px", textAlign: "left" }}>
+                <WhatsAppSend code={done.booking.code} phone={done.booking.whatsapp_phone || done.booking.customer_phone} url={done.booking.whatsapp_url}
+                  className="whatsapp lg block" onPhoneSaved={(p) => setDone((d) => ({ ...d, booking: { ...d.booking, whatsapp_phone: p, whatsapp_url: null } }))} />
+                {(done.booking.whatsapp_phone || done.booking.customer_phone) && <p className="hint" style={{ textAlign: "center", marginTop: 6 }}>Opens a chat with +{done.booking.whatsapp_phone || done.booking.customer_phone}</p>}
+              </div>
+            )}
             <div className="card" style={{ padding: 14, maxWidth: 440, margin: "0 auto", background: "var(--lime-soft)", border: "1px solid transparent", color: "var(--text)" }}>
               <PhoneCall size={16} style={{ verticalAlign: -3, color: "var(--lime)" }} /> <b>Once the order is placed, please call</b> <a href={`tel:${site?.phone || CONTACT.phone}`} style={{ color: "var(--lime)", fontWeight: 700 }}>{site?.phone || CONTACT.phone}</a> <b>to confirm your booking slot.</b> Payment is collected at the venue.
             </div>
