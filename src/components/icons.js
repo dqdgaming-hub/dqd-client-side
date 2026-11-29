@@ -1,13 +1,13 @@
 /** Icons referenced by name (from the API or config). Importing them explicitly keeps the bundle small. */
 import {
   Archive, Baby, BadgePercent, Blocks, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5,
-  Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
+  Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, Mail, MailOpen, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
   Receipt, ScanLine, ShieldX, Smartphone, Spade, Table, Ticket, Trophy, UserPlus, Users, UtensilsCrossed,
 } from "lucide-react";
 
 export const ICONS = {
   Archive, Baby, BadgePercent, Blocks, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5,
-  Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
+  Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, Mail, MailOpen, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
   Receipt, ScanLine, ShieldX, Smartphone, Spade, Table, Ticket, Trophy, UserPlus, Users, UtensilsCrossed,
 };
 

@@ -1,7 +1,7 @@
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import EmailQuotaAlert from "./components/EmailQuota";
 import {
-  Archive, Cake, Footprints, Megaphone, CalendarCheck, Coins, Gamepad2, Gauge, Gift, Home as HomeIcon, LayoutDashboard, MonitorPlay, Package, PartyPopper, Plus, Radar,
+  Archive, Cake, Footprints, Mail, Megaphone, CalendarCheck, Coins, Gamepad2, Gauge, Gift, Home as HomeIcon, LayoutDashboard, MonitorPlay, Package, PartyPopper, Plus, Radar,
   MessageSquareHeart, Radio, ScanLine, ScrollText, ShieldAlert, ShieldCheck, Sparkles, Ticket, Trophy, User, UserRound, Users, UtensilsCrossed, Wallet,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -40,6 +40,7 @@ const P = {
   AdminLogs: lazyNamed(adminOps, "AdminLogs"), AdminVitals: lazyNamed(adminOps, "AdminVitals"), AdminBackups: lazyNamed(adminOps, "AdminBackups"),
   AdminSettings: lazyNamed(adminOps, "AdminSettings"), AdminFeedback: lazyNamed(adminOps, "AdminFeedback"),
   AdminNotify: lazyNamed(() => import("./pages/admin/AdminNotify"), "AdminNotify"),
+  AdminMail: lazyNamed(() => import("./pages/admin/AdminMail"), "AdminMail"),
   AdminBirthdays: lazyNamed(adminPeople, "AdminBirthdays"), AdminVisitors: lazyNamed(adminPeople, "AdminVisitors"), AdminLive: lazyNamed(adminLive, "AdminLive"), AdminFirewall: lazyNamed(adminSecurity, "AdminFirewall"),
 };
 const PageLoader = () => <BrandLoader label="Loading" />;
@@ -89,11 +90,12 @@ const ADMIN_NAV = [
   { to: "/admin/menu", label: "Food & drinks", icon: UtensilsCrossed, perm: "menu", group: "Catalogue" },
   { to: "/admin/customers", label: "Customers", icon: Users, perm: "users", group: "People" },
   { to: "/admin/loyalty", label: "Loyalty points", icon: Coins, perm: "loyalty", group: "People" },
-  { to: "/admin/notifications", label: "Notifications & emails", short: "Notify", icon: Megaphone, perm: "notify", group: "People" },
-  { to: "/admin/visitors", label: "Website visitors", short: "Visitors", icon: Footprints, perm: "users", group: "People" },
   { to: "/admin/birthdays", label: "Birthdays", icon: Cake, perm: "users", group: "People" },
-  { to: "/admin/feedback", label: "Feedback & reviews", icon: MessageSquareHeart, perm: "feedback", group: "People" },
+  { to: "/admin/visitors", label: "Website visitors", short: "Visitors", icon: Footprints, perm: "users", group: "People" },
   { to: "/admin/staff", label: "Staff & permissions", icon: ShieldCheck, superOnly: true, group: "People" },
+  { to: "/admin/mail", label: "Mail", icon: Mail, perm: "mail", group: "Messages" },
+  { to: "/admin/notifications", label: "Notifications & emails", short: "Notify", icon: Megaphone, perm: "notify", group: "Messages" },
+  { to: "/admin/feedback", label: "Feedback & reviews", icon: MessageSquareHeart, perm: "feedback", group: "Messages" },
   { to: "/admin/finance", label: "Revenue & expenses", icon: Wallet, perm: "finance", group: "Business" },
   { to: "/admin/logs", label: "Activity logs", icon: ScrollText, perm: "logs", group: "System" },
   { to: "/admin/firewall", label: "Firewall", icon: ShieldAlert, superOnly: true, group: "System" },
@@ -180,6 +182,7 @@ export default function App() {
           <Route path="birthdays" element={<Feature k="users">{L(adminPeople, "AdminBirthdays")}</Feature>} />
           <Route path="visitors" element={<Feature k="users">{L(adminPeople, "AdminVisitors")}</Feature>} />
           <Route path="notifications" element={<Feature k="notify">{L(() => import("./pages/admin/AdminNotify"), "AdminNotify")}</Feature>} />
+          <Route path="mail" element={<Feature k="mail">{L(null, "AdminMail")}</Feature>} />
           <Route path="leads" element={<Feature k="leads">{L(adminOps, "AdminLeads")}</Feature>} />
           <Route path="feedback" element={<Feature k="feedback">{L(adminOps, "AdminFeedback")}</Feature>} />
           <Route path="finance" element={<Feature k="finance">{L(adminOps, "AdminFinance")}</Feature>} />
