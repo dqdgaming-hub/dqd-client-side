@@ -12,8 +12,8 @@ npm run dev                 # http://localhost:5173
 npm run build               # production build in dist/
 ```
 
-Docker: `Dockerfile` has a `dev` target (Vite with hot reload) and a `prod` target (static build served by Caddy with
-automatic HTTPS, see `docker/Caddyfile`). Both are wired up by the compose files in the backend repo.
+The website is not run in Docker: use `npm run dev` locally, and deploy to Netlify in production (`netlify.toml`,
+API at `https://api.dqdgaming.com/api`). Only the backend runs in Docker.
 
 ## Where things are
 
