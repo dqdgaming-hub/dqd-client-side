@@ -103,7 +103,7 @@ export function AdminDashboard() {
         <Stat icon={Users} label="Customers" value={k.customers} hint={`+${k.new_customers_7d} this week`} i={4} />
         <Stat icon={Eye} label="Visitors (7d)" value={k.visitors_7d} hint={`${k.leads_7d} WhatsApp leads`} tone="mint" i={5} />
       </div>
-      {can("users") && <OnlineNow />}
+      {(can("users") || can("visitors")) && <OnlineNow />}
       <DashEmailUsage />
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))" }}>
         <Panel title="Bookings & revenue — last 30 days" info="Counts every active booking by its play date. Revenue includes unpaid bookings.">

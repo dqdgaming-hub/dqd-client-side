@@ -38,13 +38,16 @@ export default function FeedbackPage() {
   const reviewUrl = site?.google_review_url || CONTACT.googleReview;
   const happy = rating >= 4;
 
+  const [fe, setFe] = useState({});
   async function send(extra = {}) {
-    setBusy(true);
+    setBusy(true); setFe({});
     try {
       await api.post("/feedback", { rating: rating || null, ...form, ...extra });
       setDone(true);
     } catch (e) {
-      toast.error(e.message);
+      const fields = Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setFe(fields);
+      if (!["message", "name", "contact"].some((k) => fields[k])) toast.error(e.message);
     } finally {
       setBusy(false);
     }
@@ -77,9 +80,9 @@ export default function FeedbackPage() {
               <div className="hint" style={{ marginTop: 6, minHeight: 20, fontWeight: 700 }}>{LABELS[rating] || "Tap a star"}</div>
             </div>
             <div className="form-grid" style={{ marginTop: 20 }}>
-              {!user && <Field label="Your name (optional)"><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>}
-              {!user && <Field label="Email or mobile (optional)" info="Only if you'd like us to reply."><input className="input" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></Field>}
-              <Field className="full" label={happy ? "What did you enjoy?" : "Tell us what we can improve"} info="This message goes privately to our admins.">
+              {!user && <Field label="Your name (optional)" error={fe.name}><input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>}
+              {!user && <Field label="Email or mobile (optional)" error={fe.contact} info="Only if you'd like us to reply."><input className="input" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></Field>}
+              <Field className="full" label={happy ? "What did you enjoy?" : "Tell us what we can improve"} info="This message goes privately to our admins." error={fe.message}>
                 <textarea className="textarea" rows={5} maxLength={3000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })}
                   placeholder={happy ? "The PS5 setup, the staff, the snacks…" : "What went wrong, and how could we make it right?"} />
               </Field>

@@ -29,6 +29,8 @@ api.interceptors.request.use((config) => {
   if (!config.silent) { config._tracked = true; track(1); }
   const t = tokens.get();
   if (t?.access) config.headers.Authorization = `Bearer ${t.access}`;
+  // Anonymous browser id (set by lib/visitor.js) so activity logs link a visitor's actions, signed in or not.
+  try { const vid = localStorage.getItem("dqd-visitor"); if (vid) config.headers["X-Visitor-Id"] = vid; } catch { /* private mode */ }
   return config;
 });
 

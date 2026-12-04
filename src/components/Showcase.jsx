@@ -11,11 +11,11 @@ import { ItemArt } from "./ui";
 
 /* ───────────────────────── hero banners: image + title + description; actions fixed on the right ───────────────────────── */
 const BRAND_SLIDES = [
-  { kind: "brand", image: "/images/hero-arcade.webp", eyebrow: "Welcome to DQD", title: "Kochi's friendliest gaming lounge",
+  { kind: "brand", image: "/images/hero-arcade.webp", alt: "Players at the gaming stations inside DQD Gaming Hub", eyebrow: "Welcome to DQD", title: "Kochi's friendliest gaming lounge",
     text: "PS5, VR, racing sims, PC eSports and board games under one roof. Book a slot in seconds.", to: "/games", cta: "Explore games" },
-  { kind: "brand", image: "/images/hero-player.webp", eyebrow: "Compete & win", title: "Weekly tournaments, real prizes",
+  { kind: "brand", image: "/images/hero-player.webp", alt: "A player gaming with a controller in front of a big screen", eyebrow: "Compete & win", title: "Weekly tournaments, real prizes",
     text: "Grab a seat at our live events and play on the big screens with the crowd behind you.", to: "/events", cta: "See events" },
-  { kind: "brand", image: "/images/space.webp", eyebrow: "Private screening space", title: "Your own big-screen room",
+  { kind: "brand", image: "/images/space.webp", alt: "The private screening room with recliners and a large screen", eyebrow: "Private screening space", title: "Your own big-screen room",
     text: "Recliners, big sound and just your group, for match nights, movies and surprise parties.", to: "/spaces", cta: "View the space" },
 ];
 
@@ -59,7 +59,7 @@ export function HeroCarousel({ events = [], games = [], onWhatsApp, onBook, comp
             onDragEnd={(_, info) => { if (info.offset.x < -60) go(1); else if (info.offset.x > 60) go(-1); }}>
             <motion.div className="hb-media" initial={{ scale: 1.1 }} animate={{ scale: 1 }} transition={{ duration: 7, ease: "linear" }}>
               {s.kind === "brand"
-                ? <img src={s.image} alt="" loading="eager" decoding="async" />
+                ? <img src={s.image} alt={s.alt || ""} loading="eager" decoding="async" />
                 : <ItemArt item={it} ratio="auto" radius={0} kind={s.kind === "event" ? "event" : "game"} eager />}
             </motion.div>
             <div className="hb-shade" />

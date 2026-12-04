@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Stat } from "../../components/DashShell";
+import WhatsAppSend, { WhatsAppOption, whatsAppTab } from "../../components/WhatsAppSend";
 import { Button, Empty, Field, Info, Modal, Segmented, Skeleton, StatusPill } from "../../components/ui";
 import { api, API_URL, download } from "../../lib/api";
 import { LIMITS } from "../../lib/constants";
@@ -49,6 +50,7 @@ export function AdminLoyalty() {
   const [who, setWho] = useState(null);
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
+  const [wa, setWa] = useState({ on: false, phone: "" });
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   useSeo({ title: "Loyalty points", noindex: true });
@@ -56,9 +58,16 @@ export function AdminLoyalty() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!q) { setFound([]); return; } const t = setTimeout(() => api.get("/admin/user-search", { params: { q } }).then((r) => setFound(r.data)), 200); return () => clearTimeout(t); }, [q]);
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true);
-    try { await api.post("/admin/loyalty", { user_id: who.id, points, reason }); toast.ok("Points updated"); setWho(null); setPoints(""); setReason(""); setQ(""); load(); }
-    catch (ex) { toast.error(ex.message); } finally { setBusy(false); }
+    e.preventDefault();
+    if (wa.on && !who.phone && wa.phone.replace(/\D/g, "").length < 10) { toast.error("Enter the player's WhatsApp number, or turn off WhatsApp."); return; }
+    const tab = wa.on ? whatsAppTab() : null;
+    setBusy(true);
+    try {
+      const r = await api.post("/admin/loyalty", { user_id: who.id, points, reason, ...(wa.on ? { whatsapp: true, whatsapp_phone: who.phone ? "" : wa.phone } : {}) });
+      tab?.go(r.data.whatsapp_url);
+      toast.ok(wa.on ? "Points updated. WhatsApp is open to send the message." : "Points updated");
+      setWho(null); setPoints(""); setReason(""); setQ(""); setWa({ on: false, phone: "" }); load();
+    } catch (ex) { tab?.cancel(); toast.error(ex.message); } finally { setBusy(false); }
   };
   return (
     <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", alignItems: "start" }}>
@@ -81,6 +90,7 @@ export function AdminLoyalty() {
               <Field label="Points" hint="e.g. 200 or -500"><input className="input" type="number" value={points} onChange={(e) => setPoints(e.target.value)} /></Field>
               <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Redeemed for 1 free hour" /></Field>
             </div>
+            {who && <WhatsAppOption value={wa} onChange={setWa} phone={who.phone} name={who.full_name} />}
             <Button className="primary" loading={busy} disabled={!who || !points} type="submit">Save</Button>
           </form>
         </Panel>
@@ -91,7 +101,14 @@ export function AdminLoyalty() {
       <Panel title="History">
         {!data ? <Skeleton h={200} /> : !data.results.length ? <Empty icon="Coins" title="No point activity yet" /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="t"><tbody>
-            {data.results.map((t) => <tr key={t.id}><td><b>{t.user.full_name}</b><div className="hint">{t.reason}</div></td><td className="hint hide-sm">{t.created_by_name || "System"}<br />{fmtDateTime(t.created_at)}</td><td style={{ textAlign: "right", fontWeight: 800, color: t.points > 0 ? "var(--mint)" : "var(--danger)" }}>{t.points > 0 ? "+" : ""}{t.points}</td></tr>)}
+            {data.results.map((t) => (
+              <tr key={t.id}>
+                <td><b>{t.user.full_name}</b><div className="hint">{t.reason}</div></td>
+                <td className="hint hide-sm">{t.created_by_name || "System"}<br />{fmtDateTime(t.created_at)}</td>
+                <td style={{ textAlign: "right", fontWeight: 800, color: t.points > 0 ? "var(--mint)" : "var(--danger)" }}>{t.points > 0 ? "+" : ""}{t.points}</td>
+                <td style={{ width: 1 }}>{t.user.phone && <WhatsAppSend endpoint={`/admin/loyalty/${t.id}/whatsapp`} phone={t.user.phone} label={<span className="hide-sm">Send</span>} title="Send this points update on WhatsApp" size="sm" />}</td>
+              </tr>
+            ))}
           </tbody></table></div>
         )}
       </Panel>
@@ -375,9 +392,18 @@ export function AdminLogs() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
   const [level, setLevel] = useState("");
+  const [who, setWho] = useState("");
+  const [visitor, setVisitor] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [offset, setOffset] = useState(0);
   useSeo({ title: "Activity logs", noindex: true });
-  useEffect(() => { const t = setTimeout(() => api.get("/admin/logs", { params: { q, category: cat, level, offset, limit: 50 } }).then((r) => setData(r.data)).catch(() => {}), 200); return () => clearTimeout(t); }, [q, cat, level, offset]);
+  useEffect(() => {
+    const t = setTimeout(() => api.get("/admin/logs", { params: { q, category: cat, level, who, visitor: visitor || undefined, from: from || undefined, to: to || undefined, offset, limit: 50 } })
+      .then((r) => setData(r.data)).catch(() => {}), 200);
+    return () => clearTimeout(t);
+  }, [q, cat, level, who, visitor, from, to, offset]);
+  const reset = (fn) => (v) => { fn(v); setOffset(0); };
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="row wrap" style={{ gap: 10 }}>
@@ -385,15 +411,26 @@ export function AdminLogs() {
         <Select className="select" style={{ width: 170 }} value={cat} onChange={(e) => { setCat(e.target.value); setOffset(0); }}><option value="">All areas</option>{(data?.categories || []).map((c) => <option key={c}>{c}</option>)}</Select>
         <Segmented value={level} onChange={(v) => { setLevel(v); setOffset(0); }} options={[{ value: "", label: "All" }, { value: "warning", label: "Warnings" }, { value: "error", label: "Errors" }]} layoutId="lvl" />
       </div>
+      <div className="row wrap" style={{ gap: 10 }}>
+        <Segmented value={who} onChange={reset(setWho)} layoutId="log-who" options={[
+          { value: "", label: "Everyone" }, { value: "staff", label: "Staff" }, { value: "players", label: "Players" },
+          { value: "visitors", label: "Visitors" }, { value: "system", label: "System" },
+        ]} />
+        <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+          <label className="row" style={{ gap: 6, flexWrap: "nowrap" }}><span className="hint">From</span><input className="input" type="date" aria-label="From date" style={{ width: 150 }} value={from} onChange={(e) => reset(setFrom)(e.target.value)} /></label>
+          <label className="row" style={{ gap: 6, flexWrap: "nowrap" }}><span className="hint">To</span><input className="input" type="date" aria-label="To date" style={{ width: 150 }} value={to} onChange={(e) => reset(setTo)(e.target.value)} /></label>
+        </div>
+        {visitor && <button className="btn sm" onClick={() => reset(setVisitor)("")}>Visitor {visitor.slice(0, 8)}… <XCircle size={14} /></button>}
+      </div>
       {!data ? <Skeleton h={300} /> : (
         <div className="table-wrap"><table className="t">
           <thead><tr><th>When</th><th>Who</th><th>Action</th><th className="hide-sm">Details</th><th className="hide-sm">IP</th></tr></thead>
           <tbody>{data.results.map((l) => (
             <tr key={l.id}>
               <td className="hint" style={{ whiteSpace: "nowrap" }}>{fmtDateTime(l.created_at)}</td>
-              <td>{l.actor_label}</td>
+              <td>{l.actor_label}{l.meta?.visitor_id && !l.actor && <div><button className="btn sm ghost" style={{ padding: "0 6px", minHeight: 0 }} onClick={() => reset(setVisitor)(l.meta.visitor_id)} title="Show everything this visitor did">{l.meta.visitor_id.slice(0, 8)}…</button></div>}</td>
               <td><span className={`pill ${l.level === "warning" ? "warn" : l.level === "error" ? "danger" : ""}`}>{l.category}</span> <b>{l.action.replace(/_/g, " ")}</b><div className="hint">{l.target}</div></td>
-              <td className="hide-sm hint" style={{ maxWidth: 280, wordBreak: "break-word" }}>{Object.entries(l.meta || {}).filter(([, v]) => v !== null && v !== "").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ")}</td>
+              <td className="hide-sm hint" style={{ maxWidth: 280, wordBreak: "break-word" }}>{Object.entries(l.meta || {}).filter(([k, v]) => v !== null && v !== "" && k !== "visitor_id").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ")}</td>
               <td className="hide-sm mono hint">{l.ip}</td>
             </tr>
           ))}</tbody>

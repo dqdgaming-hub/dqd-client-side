@@ -29,7 +29,8 @@ function setLink(rel, href) {
 /** Per-page title, description, keywords, Open Graph, Twitter, canonical and optional JSON-LD. */
 export function useSeo({ title, description, keywords = [], image, jsonLd, noindex } = {}) {
   useEffect(() => {
-    const full = title ? `${title} · ${SITE}` : `${SITE} — PS5, VR, Racing Sims, Events & Private Theatre in Kochi`;
+    // Titles stay under 60 characters with the brand at the end ("Page · DQD Gaming Hub").
+    const full = title ? `${title} · ${SITE}` : `Gaming Lounge in Kochi: PS5, VR & Sims · ${SITE}`;
     const desc = description || BRAND.description;
     const url = window.location.origin + window.location.pathname;
     const img = image || `${window.location.origin}/og-card.png`;

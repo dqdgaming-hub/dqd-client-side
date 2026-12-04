@@ -1,5 +1,6 @@
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import EmailQuotaAlert from "./components/EmailQuota";
+import CookieBanner from "./components/CookieBanner";
 import {
   Archive, Cake, Footprints, Mail, Megaphone, CalendarCheck, Coins, Gamepad2, Gauge, Gift, Home as HomeIcon, LayoutDashboard, MonitorPlay, Package, PartyPopper, Plus, Radar,
   MessageSquareHeart, Radio, ScanLine, ScrollText, ShieldAlert, ShieldCheck, Sparkles, Ticket, Trophy, User, UserRound, Users, UtensilsCrossed, Wallet,
@@ -18,6 +19,7 @@ import { MenuPage, ReviewsPage } from "./pages/public/MenuReviews";
 import Home from "./pages/public/Home";
 import { AboutPage, ArcadePage, CancellationPage, ContactPage, FaqPage, PrivacyPage, RulesPage, TermsPage } from "./pages/public/InfoPages";
 import NotFound from "./pages/public/NotFound";
+import { BookingConfirmedPage, BookingRequestedPage, WelcomePage } from "./pages/public/Confirmations";
 import ServerDown from "./pages/public/ServerDown";
 
 const userPages = () => import("./pages/user/UserPages");
@@ -76,6 +78,7 @@ const USER_NAV = [
   { to: "/", end: true, label: "Back to website", icon: HomeIcon },
 ];
 
+// Each "perm" is a staff permission key; the staff form lists these sections with the same names (hub/models.py STAFF_PERMISSIONS).
 const ADMIN_NAV = [
   { to: "/admin", end: true, label: "Dashboard", short: "Home", icon: LayoutDashboard, perm: "dashboard", group: "Overview" },
   { to: "/admin/bookings", label: "Bookings", icon: CalendarCheck, perm: "bookings", group: "Overview" },
@@ -90,8 +93,8 @@ const ADMIN_NAV = [
   { to: "/admin/menu", label: "Food & drinks", icon: UtensilsCrossed, perm: "menu", group: "Catalogue" },
   { to: "/admin/customers", label: "Customers", icon: Users, perm: "users", group: "People" },
   { to: "/admin/loyalty", label: "Loyalty points", icon: Coins, perm: "loyalty", group: "People" },
-  { to: "/admin/birthdays", label: "Birthdays", icon: Cake, perm: "users", group: "People" },
-  { to: "/admin/visitors", label: "Website visitors", short: "Visitors", icon: Footprints, perm: "users", group: "People" },
+  { to: "/admin/birthdays", label: "Birthdays", icon: Cake, perm: "birthdays", group: "People" },
+  { to: "/admin/visitors", label: "Website visitors", short: "Visitors", icon: Footprints, perm: "visitors", group: "People" },
   { to: "/admin/staff", label: "Staff & permissions", icon: ShieldCheck, superOnly: true, group: "People" },
   { to: "/admin/mail", label: "Mail", icon: Mail, perm: "mail", group: "Messages" },
   { to: "/admin/notifications", label: "Notifications & emails", short: "Notify", icon: Megaphone, perm: "notify", group: "Messages" },
@@ -147,6 +150,10 @@ export default function App() {
         <Route path="terms" element={<TermsPage />} />
         <Route path="privacy" element={<PrivacyPage />} />
         <Route path="cancellation-policy" element={<CancellationPage />} />
+        {/* Confirmation pages (own URLs so sign-ups and bookings can be counted) */}
+        <Route path="welcome" element={<WelcomePage />} />
+        <Route path="booking/confirmed/:code" element={<BookingConfirmedPage />} />
+        <Route path="booking/requested" element={<BookingRequestedPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route path="live" element={<Suspense fallback={<BrandLoader full label="Opening the live café" />}><LivePage /></Suspense>} />
@@ -179,8 +186,8 @@ export default function App() {
           <Route path="customers" element={<Feature k="users">{L(adminCrud, "AdminCustomers")}</Feature>} />
           <Route path="staff" element={L(adminCrud, "AdminStaff")} />
           <Route path="loyalty" element={<Feature k="loyalty">{L(adminOps, "AdminLoyalty")}</Feature>} />
-          <Route path="birthdays" element={<Feature k="users">{L(adminPeople, "AdminBirthdays")}</Feature>} />
-          <Route path="visitors" element={<Feature k="users">{L(adminPeople, "AdminVisitors")}</Feature>} />
+          <Route path="birthdays" element={<Feature k="birthdays">{L(adminPeople, "AdminBirthdays")}</Feature>} />
+          <Route path="visitors" element={<Feature k="visitors">{L(adminPeople, "AdminVisitors")}</Feature>} />
           <Route path="notifications" element={<Feature k="notify">{L(() => import("./pages/admin/AdminNotify"), "AdminNotify")}</Feature>} />
           <Route path="mail" element={<Feature k="mail">{L(null, "AdminMail")}</Feature>} />
           <Route path="leads" element={<Feature k="leads">{L(adminOps, "AdminLeads")}</Feature>} />
@@ -204,6 +211,7 @@ export default function App() {
       <TopProgress />
       <EmailQuotaAlert />
       <SeasonLayer />
+      <CookieBanner />
       {/* Always mounted so the route tree never remounts; Google buttons only render once the id has loaded. */}
       <GoogleOAuthProvider clientId={googleId || "not-configured"}>{routes}</GoogleOAuthProvider>
     </>

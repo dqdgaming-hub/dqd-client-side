@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider, SiteProvider, ThemeProvider, ToastProvider } from "./lib/context";
+import { reportErrors } from "./lib/visitor";
 import "./styles/app.css";
 
 createRoot(document.getElementById("root")).render(
@@ -24,6 +25,9 @@ createRoot(document.getElementById("root")).render(
     </BrowserRouter>
   </StrictMode>
 );
+
+// Browser crashes are recorded in Activity logs (signed-in users and visitors alike).
+if (import.meta.env.PROD) reportErrors();
 
 // Installable app: register the service worker in production builds only (never during `npm run dev`).
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

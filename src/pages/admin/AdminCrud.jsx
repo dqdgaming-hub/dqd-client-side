@@ -514,7 +514,15 @@ export function AdminStaff() {
       setEdit(null); load();
     } catch (e) { toast.error(e.message); } finally { setBusy(false); }
   };
-  const allOn = useMemo(() => perms.length && perms.every((p) => form.permissions?.includes(p.key)), [perms, form.permissions]);
+  // Sections staff can be given (super-admin-only ones are listed too, locked, so the list mirrors the sidebar).
+  const grantable = useMemo(() => perms.filter((p) => !p.locked), [perms]);
+  const groups = useMemo(() => perms.reduce((acc, p) => { const g = p.group || "Other"; (acc[g] ||= []).push(p); return acc; }, {}), [perms]);
+  const allOn = useMemo(() => grantable.length && grantable.every((p) => form.permissions?.includes(p.key)), [grantable, form.permissions]);
+  const toggle = (key, on) => setForm({ ...form, permissions: on ? [...new Set([...(form.permissions || []), key])] : (form.permissions || []).filter((x) => x !== key) });
+  const toggleGroup = (items, on) => {
+    const keys = items.filter((p) => !p.locked).map((p) => p.key);
+    setForm({ ...form, permissions: on ? [...new Set([...(form.permissions || []), ...keys])] : (form.permissions || []).filter((x) => !keys.includes(x)) });
+  };
   if (user?.role !== "super_admin") return <Empty icon="ShieldX" title="Super admin only" />;
   const f = (k) => ({ value: form[k] ?? "", onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
   return (
@@ -525,7 +533,7 @@ export function AdminStaff() {
       </div>
       {!rows ? <Skeleton h={200} /> : !rows.length ? <Empty icon="UserPlus" title="No staff yet">Add your front-desk team and pick what each person can manage.</Empty> : (
         <PeopleTable rows={rows} onView={(u) => setView(u.id)} onEdit={open} onToggle={(u) => people.act(u, "toggle")} onUnlock={(u) => people.act(u, "unlock")} onDelete={people.remove}
-          extra={{ head: <th className="hide-sm">Access</th>, cell: (u) => <td className="hide-sm"><span className="pill ice"><ShieldCheck size={12} /> {u.permissions.length} of {perms.length || "…"}</span></td> }} />
+          extra={{ head: <th className="hide-sm">Access</th>, cell: (u) => <td className="hide-sm"><span className="pill ice"><ShieldCheck size={12} /> {u.permissions.filter((k) => grantable.some((p) => p.key === k)).length} of {grantable.length || "…"}</span></td> }} />
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} wide title={edit === "new" ? "Add staff admin" : `Update ${edit?.full_name}`} subtitle={edit === "new" ? "They'll get an email with a temporary password." : "Changes apply on their next page load."}
         footer={<>{edit !== "new" && <button className="btn" style={{ marginRight: "auto" }} onClick={() => people.resetPassword(edit)}><KeyRound size={15} /> Reset password</button>}<button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><Button className="primary" loading={busy} onClick={save}>{edit === "new" ? "Add staff" : "Save changes"}</Button></>}>
@@ -535,17 +543,33 @@ export function AdminStaff() {
           <Field label="Email (sign-in)" required hint={edit === "new" ? "Their temporary password is sent here." : ""}><input className="input" type="email" {...f("email")} /></Field>
           <Field label="Mobile"><input className="input" inputMode="tel" {...f("phone")} /></Field>
           <Field label="Date of birth" info="Used to send an automatic birthday wish" className="full"><input className="input" type="date" {...f("dob")} /></Field>
-          <Field label="What can they access?" className="full" info="Turn on only what this person needs.">
-            <div className="stack" style={{ gap: 8 }}>
-              <label className="check"><input type="checkbox" checked={!!allOn} onChange={(e) => setForm({ ...form, permissions: e.target.checked ? perms.map((p) => p.key) : [] })} /> <b>Everything</b></label>
-              <div className="perm-grid">
-                {perms.map((p) => (
-                  <label key={p.key} className={`check perm-opt ${form.permissions?.includes(p.key) ? "on" : ""}`}>
-                    <input type="checkbox" checked={form.permissions?.includes(p.key) || false} onChange={(e) => setForm({ ...form, permissions: e.target.checked ? [...form.permissions, p.key] : form.permissions.filter((x) => x !== p.key) })} />
-                    {p.label}
-                  </label>
-                ))}
-              </div>
+          <Field label="What can they access?" className="full" info="Same sections and names as the admin sidebar. Turn on only what this person needs.">
+            <div className="stack" style={{ gap: 12 }}>
+              <label className="check"><input type="checkbox" checked={!!allOn} onChange={(e) => setForm({ ...form, permissions: e.target.checked ? grantable.map((p) => p.key) : [] })} /> <b>Everything</b> <span className="hint">({grantable.length} sections)</span></label>
+              {Object.entries(groups).map(([group, items]) => {
+                const open = items.filter((p) => !p.locked);
+                const on = open.length > 0 && open.every((p) => form.permissions?.includes(p.key));
+                return (
+                  <div key={group} className="stack" style={{ gap: 6 }}>
+                    <label className="check side-group-label" style={{ margin: 0 }}>
+                      {open.length > 0 && <input type="checkbox" checked={on} onChange={(e) => toggleGroup(items, e.target.checked)} aria-label={`All of ${group}`} />}
+                      {group}
+                    </label>
+                    <div className="perm-grid">
+                      {items.map((p) => (
+                        <label key={p.key} className={`check perm-opt ${form.permissions?.includes(p.key) ? "on" : ""} ${p.locked ? "locked" : ""}`} title={p.hint}>
+                          {p.locked ? <Lock size={16} aria-hidden /> : <input type="checkbox" checked={form.permissions?.includes(p.key) || false} onChange={(e) => toggle(p.key, e.target.checked)} />}
+                          <span className="stack" style={{ gap: 2 }}>
+                            <b style={{ fontWeight: 600 }}>{p.label}</b>
+                            <small className="hint">{p.locked ? "Super admin only" : p.hint}</small>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              <p className="hint" style={{ margin: 0 }}>My profile is always available.</p>
             </div>
           </Field>
         </div>

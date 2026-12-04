@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
-import { ArrowRight, CalendarDays, Gamepad2, Home, LayoutDashboard, LogIn, Moon, Radio, Sun } from "lucide-react";
+import { ArrowRight, CalendarDays, CalendarPlus, Gamepad2, Home, LayoutDashboard, LogIn, Mail, MapPin, Moon, Phone, Radio, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
@@ -7,6 +7,7 @@ import { useAuth, useSite, useTheme } from "../lib/context";
 import { BRAND, CONTACT, FOOTER_COLUMNS, HOURS, NAV_LINKS } from "../lib/constants";
 import { openHours } from "../lib/format";
 import { trackVisit } from "../lib/visitor";
+import { openConsentSettings } from "../lib/consent";
 import { SocialLinks } from "./Social";
 import { Logo } from "./ui";
 
@@ -143,13 +144,18 @@ function BottomDock() {
     { to: "/live", icon: Radio, label: "Live" },
     user ? { to: dashPath(user), icon: LayoutDashboard, label: "Me" } : { to: "/login", icon: LogIn, label: "Sign in" },
   ];
+  // Mobile-only sticky call to action: players go straight to booking, everyone else picks a game first.
+  const bookTo = user?.role === "user" ? "/dashboard/book" : "/games";
+  const links = items.map(({ to, icon: I, label, end }) => (
+    <NavLink key={to} to={to} end={end} className={({ isActive }) => `dock-i ${isActive ? "on" : ""}`}>
+      <I size={20} /><span>{label}</span>
+    </NavLink>
+  ));
   return (
     <nav className="dock" aria-label="Quick">
-      {items.map(({ to, icon: I, label, end }) => (
-        <NavLink key={to} to={to} end={end} className={({ isActive }) => `dock-i ${isActive ? "on" : ""}`}>
-          <I size={20} /><span>{label}</span>
-        </NavLink>
-      ))}
+      {links.slice(0, 2)}
+      <Link to={bookTo} className="dock-book" aria-label="Book a session"><CalendarPlus size={20} /><span>Book</span></Link>
+      {links.slice(2)}
     </nav>
   );
 }
@@ -165,7 +171,12 @@ function Footer() {
           <div className="foot-brand">
             <Logo size={38} />
             <p className="muted">{BRAND.tagline} — PS5, VR, racing sims, PC eSports, board games and a private mini theatre.</p>
-            <p className="foot-address">{site?.address || CONTACT.address}</p>
+            <address className="foot-contact">
+              <span className="foot-business">{site?.venue || BRAND.name}</span>
+              <span><MapPin size={15} aria-hidden="true" /> {site?.address || CONTACT.address}</span>
+              <a href={`mailto:${CONTACT.email}`} className="foot-a"><Mail size={15} aria-hidden="true" /> {CONTACT.email}</a>
+              <a href={`tel:${(site?.phone || CONTACT.phone).replace(/\s/g, "")}`} className="foot-a"><Phone size={15} aria-hidden="true" /> {site?.phone || CONTACT.phone}</a>
+            </address>
             <SocialLinks site={site} />
           </div>
           {cols.map((c) => (
@@ -181,6 +192,7 @@ function Footer() {
         <div className="foot-bottom muted">
           <span>© {year} {BRAND.name}, {BRAND.city}. All rights reserved.</span>
           <span>Open daily {openHours(site, HOURS)} · Play fair, play kind.</span>
+          <button type="button" className="foot-a foot-cookie" onClick={openConsentSettings}>Cookie settings</button>
         </div>
       </div>
     </footer>

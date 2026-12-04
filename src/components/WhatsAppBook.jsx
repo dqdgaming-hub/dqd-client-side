@@ -1,6 +1,7 @@
 import { useGoogleOneTapLogin } from "@react-oauth/google";
 import { CalendarDays, Clock, Mail, MessageCircle, Minus, Phone, Plus, Users } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { HOURS, LIMITS, WHATSAPP_MAX_PEOPLE } from "../lib/constants";
 import { useAuth, useSite, useToast } from "../lib/context";
@@ -68,13 +69,15 @@ function WhatsAppBookModal({ target, onClose }) {
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [fe, setFe] = useState({}); // messages shown next to the field they belong to
+  const nav = useNavigate();
 
   const n = Math.min(people, cap);
   const ready = isEvent || (date && time);
 
   const send = async () => {
-    setErr("");
-    if (!ready) { setErr("Please pick a date and time."); return; }
+    setErr(""); setFe({});
+    if (!ready) { setFe({ date: date ? undefined : "Pick the day you want to come.", time: time ? undefined : "Pick a start time from the list." }); return; }
     setBusy(true);
     // open the tab immediately (keeps popup blockers happy), then point it at WhatsApp
     const tab = window.open("", "_blank");
@@ -83,9 +86,12 @@ function WhatsAppBookModal({ target, onClose }) {
       if (tab) tab.location.href = r.data.whatsapp_url; else window.location.href = r.data.whatsapp_url;
       toast.ok("Opening WhatsApp — just press send.");
       onClose();
+      nav("/booking/requested", { state: { url: r.data.whatsapp_url, item: item.title || item.name } });
     } catch (e) {
       tab?.close();
-      setErr(e.message);
+      const fields = Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setFe(fields);
+      if (!Object.keys(fields).some((k) => ["date", "time", "players", "phone", "email"].includes(k))) setErr(e.message);
     } finally { setBusy(false); }
   };
 
@@ -94,7 +100,7 @@ function WhatsAppBookModal({ target, onClose }) {
       subtitle={`${KIND_LABEL[kind] || ""} · we'll confirm on WhatsApp`} icon={<MessageCircle size={18} />}
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <Button className="whatsapp" loading={busy} disabled={!ready} onClick={send}><MessageCircle size={16} /> Continue to WhatsApp</Button>
+        <Button className="whatsapp" loading={busy} onClick={send}><MessageCircle size={16} /> Continue to WhatsApp</Button>
       </>}>
       {item && (
         <div className="stack" style={{ gap: 16 }}>
@@ -105,12 +111,12 @@ function WhatsAppBookModal({ target, onClose }) {
             </div>
           ) : (
             <div className="form-grid">
-              <Field label="Date" required>
-                <div className="input-wrap"><CalendarDays size={16} /><input className="input" type="date" value={date} min={today} max={lastDay} onChange={(e) => setDate(e.target.value)} /></div>
+              <Field label="Date" required error={fe.date}>
+                <div className="input-wrap"><CalendarDays size={16} /><input className="input" type="date" value={date} min={today} max={lastDay} onChange={(e) => { setDate(e.target.value); setFe((x) => ({ ...x, date: undefined })); }} /></div>
               </Field>
-              <Field label="Start time" required info={`We're open ${fmtHour(openH)} – ${fmtHour(closeH)}.`}>
+              <Field label="Start time" required error={fe.time} info={`We're open ${fmtHour(openH)} – ${fmtHour(closeH)}.`}>
                 <div className="input-wrap"><Clock size={16} />
-                  <Select className="select" style={{ paddingLeft: 42 }} value={time} onChange={(e) => setTime(e.target.value)}>
+                  <Select className="select" style={{ paddingLeft: 42 }} value={time} onChange={(e) => { setTime(e.target.value); setFe((x) => ({ ...x, time: undefined })); }}>
                     <option value="">Choose a time</option>
                     {times.map((t) => <option key={t} value={t}>{fmtTime(t)}</option>)}
                   </Select>
@@ -119,7 +125,7 @@ function WhatsAppBookModal({ target, onClose }) {
             </div>
           )}
 
-          <Field label="Number of people" info={`Up to ${cap} for this booking.`}>
+          <Field label="Number of people" error={fe.players} info={`Up to ${cap} for this booking.`}>
             <div className="row" style={{ gap: 12 }}>
               <button type="button" className="btn icon" disabled={n <= 1} onClick={() => setPeople(n - 1)} aria-label="Fewer people"><Minus size={17} /></button>
               <span style={{ fontFamily: "var(--display)", fontSize: 30, fontWeight: 800, minWidth: 36, textAlign: "center" }} aria-live="polite">{n}</span>
@@ -130,11 +136,11 @@ function WhatsAppBookModal({ target, onClose }) {
             </div>
           </Field>
 
-          <Field label="Your mobile (optional)" hint="Helps us call you back if WhatsApp doesn't go through.">
-            <div className="input-wrap"><Phone size={16} /><input className="input" inputMode="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          <Field label="Your mobile (optional)" error={fe.phone} hint="Helps us call you back if WhatsApp doesn't go through.">
+            <div className="input-wrap"><Phone size={16} /><input className="input" inputMode="tel" placeholder="98765 43210" value={phone} onChange={(e) => { setPhone(e.target.value); setFe((x) => ({ ...x, phone: undefined })); }} /></div>
           </Field>
           {!user && (
-            <Field label="Email (optional)" info="For your booking confirmation. If your browser is signed in to Google, you can fill it with one tap.">
+            <Field label="Email (optional)" error={fe.email} info="For your booking confirmation. If your browser is signed in to Google, you can fill it with one tap.">
               <div className="input-wrap"><Mail size={16} /><input className="input" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
               {browserEmail && <span className="hint">Filled from your Google account</span>}
             </Field>

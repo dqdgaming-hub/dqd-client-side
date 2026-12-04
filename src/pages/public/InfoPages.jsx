@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ChevronDown, Clock, Gamepad2, Heart, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, Users } from "lucide-react";
+import { AlertTriangle, ChevronDown, Clock, Gamepad2, Heart, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Arcade from "../../arcade/Arcade";
@@ -11,14 +11,20 @@ import { businessLd, useSeo } from "../../lib/seo";
 
 const UPDATED = "22 November 2026";
 
-function Doc({ title, intro, sections, seo }) {
+function Doc({ title, intro, sections, seo, updated = UPDATED, draft = false }) {
   useSeo(seo);
   return (
     <section className="container" style={{ paddingTop: 30, maxWidth: 880 }}>
       <Reveal>
         <div className="eyebrow">Legal & policies</div>
         <h1 style={{ fontSize: "var(--fs-h1)", marginTop: 12 }}>{title}</h1>
-        <p className="muted" style={{ marginTop: 8 }}>Last updated {UPDATED}</p>
+        <p className="muted" style={{ marginTop: 8 }}>Last updated {updated}</p>
+        {draft && (
+          <div className="card row" role="note" style={{ marginTop: 16, padding: "12px 16px", gap: 10, alignItems: "flex-start", background: "var(--warn-soft)", borderColor: "color-mix(in srgb, var(--warn) 45%, transparent)" }}>
+            <AlertTriangle size={18} style={{ color: "var(--warn)", flex: "none", marginTop: 2 }} aria-hidden="true" />
+            <p className="text-2" style={{ margin: 0 }}><b>Draft, pending legal review.</b> This page describes what the site actually does today, but it hasn't been checked by a lawyer yet and may change.</p>
+          </div>
+        )}
         {intro && <p className="text-2" style={{ marginTop: 18, fontSize: 16.5 }}>{intro}</p>}
       </Reveal>
       <div className="stack" style={{ gap: 14, marginTop: 28 }}>
@@ -60,7 +66,7 @@ export function RulesPage() {
 
 export function TermsPage() {
   return (
-    <Doc title="Terms & conditions" seo={{ title: "Terms & Conditions", description: "Terms and conditions for booking and using DQD Gaming Hub services." }}
+    <Doc title="Terms & conditions" draft seo={{ title: "Terms & Conditions", description: "Terms and conditions for booking and using DQD Gaming Hub services." }}
       intro={`These terms apply to everyone who visits ${BRAND.name}, uses this website, or books a session, event, combo pack or the private theatre.`}
       sections={[
         ["Bookings", ["Online bookings are requests until approved by our team. You'll receive a confirmation email with a PDF e-ticket once approved. Please call us after booking to confirm your slot.", "WhatsApp (“book without sign in”) requests are confirmed only after our team replies."]],
@@ -77,16 +83,51 @@ export function TermsPage() {
 
 export function PrivacyPage() {
   return (
-    <Doc title="Privacy policy" seo={{ title: "Privacy Policy", description: "How DQD Gaming Hub collects, uses and protects your personal data." }}
-      intro="We collect only what we need to run bookings and keep the venue safe, and we never sell your data."
+    <Doc title="Privacy policy" draft updated="5 December 2026"
+      seo={{ title: "Privacy Policy", description: "What DQD Gaming Hub collects when you browse, sign up, sign in with Google, book or use loyalty points, and why." }}
+      intro={`This explains, in plain English, what ${BRAND.name} collects when you use this website and why. We never sell your data.`}
       sections={[
-        ["What we collect", [["Account details: name, email, mobile, gender, date of birth, password (stored hashed)", "Booking details: games, times, player names and optional numbers", "Guest enquiries: mobile, optional email, chosen slot", "Technical data: IP address, device type, browser and OS, screen size, pages visited — used for security, fraud prevention and improving the site", "If you choose “Use my Google email”, we receive only the email Google shares with your consent"]]],
-        ["How we use it", ["To confirm and manage bookings, send tickets and service emails, award loyalty points, prevent abuse, and understand how the site is used. Marketing messages are sent only if you opt in."]],
-        ["Sharing", ["We share data only with service providers that help us operate (email delivery, hosting) under confidentiality, or when required by law."]],
-        ["Security", ["Passwords are hashed, uploaded images are encrypted in our database, and backups are encrypted. Access is limited to authorised staff with role-based permissions and every action is logged."]],
-        ["Retention", ["Booking and account records are kept while your account is active and as required for accounting. Technical logs are kept for a limited period."]],
-        ["Your rights", ["You can view and update your profile anytime, and request a copy or deletion of your data by contacting us. Some records may be kept where the law requires."]],
-        ["Children", ["Accounts are for users aged 13+. Younger players can be added as player names by a parent or guardian."]],
+        ["When you browse (no account needed)", [[
+          "A random visitor ID saved in your browser (only if you accept on the cookie banner), so we can count visits and link a visitor's actions together.",
+          "The pages you open, the site you came from, your screen size, language and time zone (again, only after you accept).",
+          "Your IP address, device type, browser and operating system. These are recorded with every request for security, abuse prevention and fixing errors, whatever you choose on the banner.",
+          "Crash reports from your browser (the error message and page, never what you typed).",
+        ]]],
+        ["When you create an account", [[
+          "First and last name, email, mobile number, gender and date of birth.",
+          "Your password, stored only as a secure hash. We can't read it.",
+          "An optional profile photo, stored encrypted.",
+          "A one-time code sent to your email to confirm it's you.",
+        ], "Your date of birth is used for your birthday treat and birthday wishes."]],
+        ["When you sign in with Google", ["If you choose Google sign-in, Google shares your name, email address and whether that email is verified. We don't receive your Google password or contacts. Google's own privacy policy applies to your Google account.",
+          "On the WhatsApp booking form, “Use my Google email” fills in only the email address Google shares with your consent."]],
+        ["When you book", [[
+          "What you booked (game, event, combo or space), date, time, number of players and optional player names.",
+          "Your mobile and email, so we can confirm the booking and send your e-ticket.",
+          "A QR code on your e-ticket. It holds a signed booking reference (no personal details), which staff scan to check you in.",
+          "A private ticket link that we may send you on WhatsApp.",
+          "“Book on WhatsApp” without an account: your mobile, optional email and chosen slot. The chat itself happens in WhatsApp, under WhatsApp's own privacy policy.",
+        ]]],
+        ["Loyalty points", ["We keep your points balance and history: points earned on completed bookings, points used on bookings, bonus or birthday points from staff, and any reversals. Staff may send you a WhatsApp message when your points change. Points have no cash value, and there is no stored money or payment card on this site."]],
+        ["Sign-ins and activity logs", ["For your security we record sign-ins (device, IP address, time) and keep a log of actions on the site, such as bookings, profile changes, failed sign-ins and errors. Staff with permission can see these logs. Every staff action is logged too."]],
+        ["Cookies and browser storage", [[
+          "Sign-in tokens: needed to keep you signed in (essential).",
+          "Theme choice (dark or light) and your cookie choice: essential.",
+          "Visitor ID: only after you accept.",
+          "Analytics: none is installed today. If we add analytics, it will load only after you accept.",
+          "Google services: the map on the Contact and Reviews pages and the Google sign-in button load from Google, which may set its own cookies.",
+        ], "You can change your choice anytime with “Cookie settings” in the footer."]],
+        ["How we use it", ["To run bookings and tickets, award points, send service emails and notifications, celebrate birthdays, keep the venue and site safe, and improve the site. Staff may also send occasional offers and announcements to players. Ask us and we'll stop."]],
+        ["Who we share it with", ["Only providers that help us run the service: email delivery (Resend), website hosting (Netlify) and our server host. Plus Google and WhatsApp when you choose to use them, or authorities when the law requires it. We don't sell or rent your data."]],
+        ["How long we keep it", [[
+          "Account and booking records: while your account is active, and as long as accounting rules require.",
+          "Page-view logs: 90 days. Email delivery logs: 90 days.",
+          "Anonymous visitor records: up to 1 year after the last visit.",
+          "Sign-in codes: deleted a day after they expire.",
+        ]]],
+        ["Security", ["Passwords are hashed, uploaded images and backups are encrypted, the site uses HTTPS, and staff only see the sections their role allows."]],
+        ["Your rights", [`You can view and update your profile anytime. To get a copy of your data or have it deleted, email ${CONTACT.email}. We may keep some records where the law requires it.`]],
+        ["Children", ["Accounts are for people aged 13 and over. A parent or guardian can add younger players as player names on a booking."]],
       ]} />
   );
 }

@@ -159,7 +159,7 @@ export default function LivePage() {
   useEffect(() => { document.documentElement.classList.add("live-on"); return () => document.documentElement.classList.remove("live-on"); }, []);
   useSeo({
     title: "Live Café — see what's free right now",
-    description: "See DQD Gaming Hub live: which PS5 stations, the racing simulator, the pool table and the private theatre are free right now, in an interactive 3D view of the café.",
+    description: "See which PS5 stations, the racing sim, the pool table and the private theatre at DQD Gaming Hub are free right now, in a live 3D view.",
     keywords: ["DQD Gaming live", "PS5 free now Kochi", "gaming cafe availability", "live gaming lounge status"],
   });
 

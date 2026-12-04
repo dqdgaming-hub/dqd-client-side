@@ -36,7 +36,7 @@ export function MenuPage() {
   useEffect(() => { api.get("/menu").then((r) => setData(r.data.items)).catch(() => setData([])); }, []);
   useSeo({
     title: "Food & Drinks Menu",
-    description: `Burgers, loaded fries, sandwiches, mojitos, shakes and coffee at ${BRAND.name}, Kochi — served to your gaming seat. See prices and order at the counter or on WhatsApp.`,
+    description: `Burgers, loaded fries, mojitos, shakes and coffee at ${BRAND.name}, Kochi, served to your gaming seat. See prices and order at the counter.`,
     keywords: ["gaming cafe food Kochi", "burgers Kadavanthra", "mojito Kochi", "snacks while gaming", "DQD menu"],
     jsonLd: data?.length ? menuLd(data) : undefined,
   });

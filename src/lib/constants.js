@@ -7,7 +7,7 @@ export const BRAND = {
   short: "DQD",
   tagline: "Kochi's friendliest gaming lounge",
   description:
-    "Book PS5, VR, racing simulators, PC eSports, board games and a private mini theatre at DQD Gaming Hub, Kochi. Live events, happy hours, combo packs and loyalty rewards.",
+    "Book PS5, VR, racing sims, PC eSports, board games and a private mini theatre at DQD Gaming Hub, Kochi. Events, happy hours and loyalty rewards.",
   city: "Kochi",
   region: "Kerala",
   country: "IN",

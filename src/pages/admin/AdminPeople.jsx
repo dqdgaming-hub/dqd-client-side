@@ -10,6 +10,7 @@ import { useSeo } from "../../lib/seo";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
 import Select from "../../components/Select";
+import { WhatsAppOption, whatsAppTab } from "../../components/WhatsAppSend";
 import { Panel, tooltipStyle } from "./AdminCore";
 import { DeviceIcon, deviceText } from "./PersonDetail";
 
@@ -20,15 +21,20 @@ const wish = (p) => `Happy birthday, ${p.first_name || p.name}! 🎂 Wishing you
 function GiftModal({ person, onClose, onDone }) {
   const [points, setPoints] = useState("50");
   const [reason, setReason] = useState("Birthday gift");
+  const [wa, setWa] = useState({ on: false, phone: "" });
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const send = async () => {
+    if (wa.on && !person.phone && wa.phone.replace(/\D/g, "").length < 10) { toast.error("Enter the player's WhatsApp number, or turn off WhatsApp."); return; }
+    const tab = wa.on ? whatsAppTab() : null;
     setBusy(true);
     try {
-      await api.post("/admin/loyalty", { user_id: person.id, points: Number(points), reason });
+      const r = await api.post("/admin/loyalty", { user_id: person.id, points: Number(points), reason, ...(wa.on ? { whatsapp: true, whatsapp_phone: person.phone ? "" : wa.phone } : {}) });
+      tab?.go(r.data.whatsapp_url);
       toast.ok(`${points} points gifted to ${person.first_name || person.name}`);
+      setWa({ on: false, phone: "" });
       onDone?.(); onClose();
-    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+    } catch (e) { tab?.cancel(); toast.error(e.message); } finally { setBusy(false); }
   };
   return (
     <Modal open={!!person} onClose={onClose} title="Send a birthday gift" subtitle={person?.name} icon={<Gift size={18} />}
@@ -36,6 +42,7 @@ function GiftModal({ person, onClose, onDone }) {
       <div className="stack">
         <Field label="Loyalty points" hint="Added to their balance right away."><input className="input" type="number" min="1" value={points} onChange={(e) => setPoints(e.target.value)} /></Field>
         <Field label="Note shown in their points history"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        {person && <WhatsAppOption value={wa} onChange={setWa} phone={person.phone} name={person.first_name || person.name} />}
       </div>
     </Modal>
   );

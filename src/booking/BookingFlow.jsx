@@ -2,6 +2,7 @@ import { GoogleLogin } from "@react-oauth/google";
 import { AnimatePresence, motion } from "framer-motion";
 import { Cake, CalendarDays, Check, Clock, Hourglass, MessageCircle, Minus, PhoneCall, Plus, Search, Sparkles, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { CONTACT, LIMITS, BOOKING_MAX_PLAYERS } from "../lib/constants";
 import { useSite, useToast, useAuth } from "../lib/context";
@@ -68,7 +69,7 @@ function ItemPicker({ kind, setKind, onPick, catalog }) {
   );
 }
 
-function CustomerPicker({ value, onChange }) {
+function CustomerPicker({ value, onChange, errors = {} }) {
   const [mode, setMode] = useState(value?.user ? "account" : "guest");
   const [q, setQ] = useState("");
   const [res, setRes] = useState([]);
@@ -88,7 +89,7 @@ function CustomerPicker({ value, onChange }) {
               <button type="button" className="btn sm" onClick={() => onChange({})}>Change</button>
             </div>
             {!value.user.phone && (
-              <Field label="WhatsApp number" info="This customer has no mobile number on file. Add it to send the booking confirmation and ticket on WhatsApp — it's saved to their account.">
+              <Field label="WhatsApp number" info="This customer has no mobile number on file. Add it to send the booking confirmation and ticket on WhatsApp — it's saved to their account." error={errors.whatsapp_phone}>
                 <input className="input" inputMode="tel" placeholder="98765 43210" value={value.whatsapp_phone || ""} onChange={(e) => onChange({ ...value, whatsapp_phone: e.target.value })} />
               </Field>
             )}
@@ -109,9 +110,9 @@ function CustomerPicker({ value, onChange }) {
         )
       ) : (
         <div className="form-grid">
-          <Field label="Guest name" required><input className="input" value={value.guest_name || ""} onChange={(e) => onChange({ ...value, guest_name: e.target.value })} /></Field>
-          <Field label="Mobile" required><input className="input" inputMode="tel" value={value.guest_phone || ""} onChange={(e) => onChange({ ...value, guest_phone: e.target.value })} /></Field>
-          <Field label="Email (optional)" className="full" info="If given, the guest gets the e-ticket by email."><input className="input" type="email" value={value.guest_email || ""} onChange={(e) => onChange({ ...value, guest_email: e.target.value })} /></Field>
+          <Field label="Guest name" required error={errors.guest_name}><input className="input" value={value.guest_name || ""} onChange={(e) => onChange({ ...value, guest_name: e.target.value })} /></Field>
+          <Field label="Mobile" required error={errors.guest_phone}><input className="input" inputMode="tel" value={value.guest_phone || ""} onChange={(e) => onChange({ ...value, guest_phone: e.target.value })} /></Field>
+          <Field label="Email (optional)" className="full" info="If given, the guest gets the e-ticket by email." error={errors.guest_email}><input className="input" type="email" value={value.guest_email || ""} onChange={(e) => onChange({ ...value, guest_email: e.target.value })} /></Field>
         </div>
       )}
     </div>
@@ -138,6 +139,8 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
   const [slots, setSlots] = useState(null);
   const [names, setNames] = useState([{ name: "", phone: "" }]);
   const [contact, setContact] = useState({ phone: "", email: "", browser_email: "" });
+  const [fieldErrors, setFieldErrors] = useState({}); // server/client messages shown next to the field
+  const nav = useNavigate();
   const [customer, setCustomer] = useState({});
   const [autoApprove, setAutoApprove] = useState(true);
   const [quote, setQuote] = useState(null);
@@ -211,28 +214,38 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
 
   async function submit() {
     if (!ready) return;
+    setFieldErrors({});
     setBusy(true);
     try {
       if (mode === "guest") {
-        if (!contact.phone) { toast.error("Add your mobile number so we can confirm."); return; }
+        if (!contact.phone) { setFieldErrors({ phone: "Add your mobile number (10 digits) so we can confirm your slot." }); return; }
         const r = await api.post("/track/guest-booking", { ...visitorContext(), kind, item_id: item.id, date, time, players, phone: contact.phone, email: contact.email, browser_email: contact.browser_email });
         window.open(r.data.whatsapp_url, "_blank", "noopener");
-        setDone({ guest: true, url: r.data.whatsapp_url });
+        nav("/booking/requested", { state: { url: r.data.whatsapp_url, item: item.title || item.name } });
       } else {
         const payload = { kind, item_id: item.id, date, time, hours: effHours, players, player_list: names.filter((n) => n.name.trim()) };
         let r;
         if (mode === "admin") {
-          if (!customer.user && !(customer.guest_name && customer.guest_phone)) { toast.error("Choose a customer or add guest details."); return; }
+          if (!customer.user && !(customer.guest_name && customer.guest_phone)) {
+            setFieldErrors({ guest_name: customer.guest_name ? undefined : "Enter the guest's name, or pick an existing customer.", guest_phone: customer.guest_phone ? undefined : "Enter the guest's mobile number." });
+            return;
+          }
           r = await api.post("/admin/bookings", { ...payload, user_id: customer.user?.id, whatsapp_phone: customer.user && !customer.user.phone ? customer.whatsapp_phone : undefined, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
         } else {
           r = await api.post("/me/bookings", { ...payload, use_points: usePoints && claimPts > 0 });
           if (r.data.points_redeemed) api.get("/auth/me").then((x) => setMe?.(x.data)).catch(() => {});
         }
-        setDone({ booking: r.data });
         onDone?.(r.data);
+        // Players land on their own confirmation URL; staff stay here to send the WhatsApp confirmation.
+        if (mode === "member") nav(`/booking/confirmed/${r.data.code}`, { state: { booking: r.data } });
+        else setDone({ booking: r.data });
       }
     } catch (e) {
-      toast.error(e.message);
+      const fe = Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setFieldErrors(fe);
+      // Messages for fields shown on this form sit next to them; anything else (date, time, players…) is a toast.
+      const shown = ["phone", "email", "guest_name", "guest_phone", "guest_email", "whatsapp_phone"];
+      if (!Object.keys(fe).some((k) => shown.includes(k))) toast.error(e.message);
     } finally {
       setBusy(false);
     }
@@ -290,7 +303,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {mode === "admin" && (
               <Step n={<Users size={13} />} title="Who is this booking for?" done={!!(customer.user || (customer.guest_name && customer.guest_phone))} info="Pick a registered customer to give them loyalty points, or add a walk-in guest.">
-                <CustomerPicker value={customer} onChange={setCustomer} />
+                <CustomerPicker value={customer} onChange={(v) => { setCustomer(v); setFieldErrors({}); }} errors={fieldErrors} />
               </Step>
             )}
             <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={kind === "combo" ? `This pack covers up to ${maxPlayers} players.` : kind === "event" ? `${item.seats_left} seats left · up to ${BOOKING_MAX_PLAYERS} per booking.` : kind === "space" ? `Groups of up to ${BOOKING_MAX_PLAYERS} — the whole room is yours.` : `Groups of up to ${BOOKING_MAX_PLAYERS}. Price is per player; bigger groups take turns on the controllers.`}>
@@ -372,8 +385,8 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
             {time && mode === "guest" && (
               <Step n={<PhoneCall size={13} />} title="Your contact" done={!!contact.phone} info="We only use this to confirm your slot on WhatsApp.">
                 <div className="form-grid">
-                  <Field label="Mobile number" required><input className="input" inputMode="tel" placeholder="98765 43210" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></Field>
-                  <Field label="Email (optional)"><input className="input" type="email" placeholder="you@email.com" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></Field>
+                  <Field label="Mobile number" required error={fieldErrors.phone}><input className="input" inputMode="tel" placeholder="98765 43210" value={contact.phone} aria-invalid={!!fieldErrors.phone} onChange={(e) => { setContact({ ...contact, phone: e.target.value }); setFieldErrors((x) => ({ ...x, phone: undefined })); }} /></Field>
+                  <Field label="Email (optional)" error={fieldErrors.email}><input className="input" type="email" placeholder="you@email.com" value={contact.email} aria-invalid={!!fieldErrors.email} onChange={(e) => { setContact({ ...contact, email: e.target.value }); setFieldErrors((x) => ({ ...x, email: undefined })); }} /></Field>
                   {GOOGLE_ON && !contact.browser_email && (
                     <div className="full row wrap" style={{ gap: 10 }}>
                       <span className="hint">Or fill it from your Google account:</span>
