@@ -1,10 +1,9 @@
 /**
- * Sports mini games with drawn characters.
+ * Sports mini game with drawn characters.
  *  SIX MACHINE   — time your shot as the ball arrives: perfect = SIX, good = FOUR, late/early edges… 3 wickets.
- *  PENALTY KING  — tap where to shoot; the keeper reads you better as your streak grows. 3 misses and you're out.
  * api.demo = true runs a self-playing attract mode (used for the live covers on the arcade menu).
  */
-import { drawBall, drawBatsman, drawBowler, drawCrowd, drawKeeper } from "./art";
+import { drawBatsman, drawBowler, drawCrowd } from "./art";
 import { clamp, lerp, makeCallout, makeParticles, rnd } from "./kit";
 
 /* ───────────────────────── SIX MACHINE ───────────────────────── */
@@ -140,126 +139,6 @@ export function sixMachine(g, api) {
       if (balls === 0 && !ball?.judged && !demo) {
         g.fillStyle = "rgba(255,255,255,.85)"; g.font = `600 ${14 * dpr}px 'Inter', sans-serif`; g.textAlign = "center";
         g.fillText("Tap / Space as the ball reaches the bat", W / 2, H * 0.6); g.textAlign = "left";
-      }
-    },
-  };
-}
-
-/* ───────────────────────── PENALTY KING ───────────────────────── */
-export function penaltyKing(g, api) {
-  const { W, H, dpr, demo } = api;
-  const gw = Math.min(W * 0.78, 620 * dpr), gh = gw * 0.36;
-  const gx = (W - gw) / 2, gy = H * 0.2;
-  const spot = { x: W / 2, y: H * 0.84 };
-  const ks = gh * 0.62;
-  const parts = makeParticles();
-  const call = makeCallout();
-  let goals = 0, misses = 0, streak = 0, t = 0, dead = false;
-  let shot = null; // { tx, ty, p, dive }
-  let aim = { x: W / 2, y: gy + gh * 0.5 };
-  let dive = 0, diveTarget = 0, netShake = 0, cool = 0;
-  let bonus = null;
-  const newBonus = () => { const side = Math.random() < 0.5 ? -1 : 1; bonus = { x: W / 2 + side * gw * 0.38, y: gy + gh * 0.24, r: gh * 0.16 }; };
-  newBonus();
-  const score = () => api.score(goals, `streak ${streak} · ${3 - misses} ♥`);
-  const kick = (x, y) => {
-    if (dead || shot || cool > 0) return;
-    const tx = clamp(x, gx - gw * 0.15, gx + gw * 1.15), ty = clamp(y, gy - gh * 0.4, gy + gh * 1.05);
-    // the keeper guesses — reads you better as your streak grows
-    const read = clamp(0.32 + streak * 0.05, 0.32, 0.72);
-    const side = (tx - W / 2) / (gw / 2);
-    diveTarget = Math.random() < read ? clamp(side * 1.15, -1, 1) : [-1, 0, 1][(Math.random() * 3) | 0] * rnd(0.6, 1);
-    shot = { sx: spot.x, sy: spot.y, tx, ty, p: 0, curve: rnd(-30, 30) * dpr };
-  };
-  score();
-  return {
-    input(e) {
-      if (e.type === "move") aim = { x: e.x, y: e.y };
-      if (e.type === "tap") kick(e.x, e.y);
-      if (e.type === "key") {
-        const k = { ArrowLeft: [-0.38, 0.35], ArrowRight: [0.38, 0.35], ArrowUp: [0, 0.2], " ": [rnd(-0.4, 0.4), rnd(0.2, 0.8)] }[e.key];
-        if (k) kick(W / 2 + k[0] * gw, gy + gh * k[1]);
-      }
-    },
-    step(dt) {
-      t += dt; cool = Math.max(0, cool - dt);
-      parts.step(dt); call.step(dt);
-      netShake = Math.max(0, netShake - dt * 2);
-      if (demo && !shot && cool <= 0) kick(W / 2 + rnd(-0.45, 0.45) * gw, gy + gh * rnd(0.15, 0.85));
-      if (!shot) { dive += (0 - dive) * Math.min(1, dt * 6); return; }
-      shot.p += dt / 0.55;
-      if (shot.p > 0.18) dive += (diveTarget - dive) * Math.min(1, dt * 7);
-      if (shot.p >= 1) {
-        const { tx, ty } = shot;
-        const inGoal = tx > gx + 6 * dpr && tx < gx + gw - 6 * dpr && ty > gy + 6 * dpr && ty < gy + gh;
-        const kx = W / 2 + dive * ks * 1.2, ky = gy + gh - ks * 0.9 - Math.abs(dive) * ks * 0.3;
-        const saved = inGoal && Math.hypot((tx - kx) / (ks * 0.95), (ty - ky) / (ks * 0.85)) < 1;
-        if (!inGoal) { misses++; streak = 0; call.show(ty < gy ? "OVER!" : "WIDE!", "#ffb4a2"); }
-        else if (saved) { misses++; streak = 0; call.show("SAVED!", "#ffd60a"); parts.burst(tx, ty, "#ffffff", 20, 4); }
-        else {
-          const top = bonus && Math.hypot(tx - bonus.x, ty - bonus.y) < bonus.r;
-          goals += top ? 3 : 1; streak++; netShake = 1;
-          call.show(top ? "TOP BINS! +3" : "GOAL!", top ? "#7cf5c8" : "#ffffff");
-          parts.confetti(W / 2, gy, gw, top ? 70 : 40);
-          newBonus();
-        }
-        if (demo) misses = 0;
-        score();
-        shot = null; cool = 0.9;
-        if (misses >= 3) { dead = true; api.over(goals); }
-      }
-    },
-    draw() {
-      // night stadium + crowd
-      const sky = g.createLinearGradient(0, 0, 0, gy); sky.addColorStop(0, "#08121f"); sky.addColorStop(1, "#18304d");
-      g.fillStyle = sky; g.fillRect(0, 0, W, gy);
-      g.fillStyle = "#223249"; g.fillRect(0, gy * 0.25, W, gy * 0.75);
-      drawCrowd(g, 0, gy * 0.3, W, gy * 0.62, t, 3);
-      for (const lx of [W * 0.08, W * 0.92]) { const lg = g.createRadialGradient(lx, 0, 0, lx, 0, H * 0.35); lg.addColorStop(0, "rgba(255,250,220,.5)"); lg.addColorStop(1, "transparent"); g.fillStyle = lg; g.fillRect(0, 0, W, H * 0.4); }
-      // pitch with stripes and box lines
-      g.fillStyle = "#2e8b3d"; g.fillRect(0, gy, W, H - gy);
-      for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.05)"; g.fillRect(0, gy + i * ((H - gy) / 10), W, (H - gy) / 10); }
-      g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2.5 * dpr;
-      g.beginPath(); g.moveTo(0, gy + gh); g.lineTo(W, gy + gh); g.stroke();
-      g.beginPath(); g.moveTo(gx - gw * 0.12, gy + gh); g.lineTo(gx - gw * 0.3, gy + gh * 1.75); g.lineTo(gx + gw * 1.3, gy + gh * 1.75); g.lineTo(gx + gw * 1.12, gy + gh); g.stroke();
-      g.fillStyle = "#fff"; g.beginPath(); g.ellipse(spot.x, spot.y + 10 * dpr, 6 * dpr, 3 * dpr, 0, 0, 7); g.fill();
-      // net (shakes after a goal) + posts
-      g.save(); g.beginPath(); g.rect(gx, gy, gw, gh); g.clip();
-      g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(gx, gy, gw, gh);
-      g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1 * dpr;
-      const sh = Math.sin(t * 40) * netShake * 4 * dpr;
-      for (let x = gx; x <= gx + gw; x += 14 * dpr) { g.beginPath(); g.moveTo(x + sh, gy); g.lineTo(x - sh, gy + gh); g.stroke(); }
-      for (let y = gy; y <= gy + gh; y += 14 * dpr) { g.beginPath(); g.moveTo(gx, y + sh * 0.5); g.lineTo(gx + gw, y - sh * 0.5); g.stroke(); }
-      g.restore();
-      g.strokeStyle = "#ffffff"; g.lineWidth = 7 * dpr; g.lineJoin = "round";
-      g.beginPath(); g.moveTo(gx, gy + gh); g.lineTo(gx, gy); g.lineTo(gx + gw, gy); g.lineTo(gx + gw, gy + gh); g.stroke();
-      // bonus target
-      if (bonus) {
-        const pulse = 1 + Math.sin(t * 5) * 0.06;
-        g.strokeStyle = "#7cf5c8"; g.lineWidth = 3 * dpr; g.setLineDash([6 * dpr, 5 * dpr]);
-        g.beginPath(); g.arc(bonus.x, bonus.y, bonus.r * pulse, 0, 7); g.stroke(); g.setLineDash([]);
-        g.fillStyle = "rgba(124,245,200,.9)"; g.font = `800 ${12 * dpr}px 'Barlow Condensed', sans-serif`; g.textAlign = "center"; g.fillText("+3", bonus.x, bonus.y + 4 * dpr); g.textAlign = "left";
-      }
-      // keeper
-      drawKeeper(g, W / 2, gy + gh - 2 * dpr, ks, dive, t);
-      // aim line
-      if (!shot && !dead && !demo) {
-        g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2 * dpr; g.setLineDash([4 * dpr, 6 * dpr]);
-        g.beginPath(); g.moveTo(spot.x, spot.y); g.lineTo(aim.x, aim.y); g.stroke(); g.setLineDash([]);
-        g.strokeStyle = "#ffd60a"; g.lineWidth = 2.5 * dpr; g.beginPath(); g.arc(aim.x, aim.y, 12 * dpr, 0, 7); g.stroke();
-      }
-      // ball
-      if (shot) {
-        const p = clamp(shot.p, 0, 1);
-        const x = lerp(shot.sx, shot.tx, p) + Math.sin(p * Math.PI) * shot.curve;
-        const y = lerp(shot.sy, shot.ty, p) - Math.sin(p * Math.PI) * 30 * dpr;
-        drawBall(g, x, y, lerp(15, 7, p) * dpr, p * 12);
-      } else drawBall(g, spot.x, spot.y, 15 * dpr, 0);
-      parts.draw(g, dpr);
-      call.draw(g, W, H, dpr);
-      if (goals === 0 && misses === 0 && !shot && !demo) {
-        g.fillStyle = "rgba(255,255,255,.85)"; g.font = `600 ${14 * dpr}px 'Inter', sans-serif`; g.textAlign = "center";
-        g.fillText("Tap where you want to shoot", W / 2, H * 0.66); g.textAlign = "left";
       }
     },
   };

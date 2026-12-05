@@ -36,14 +36,25 @@ export function Logo({ size = 38, word = true }) {
 export function Info({ children, size = 12, label = "More info", className = "", wide = false }) {
   const [open, setOpen] = useState(false);
   const [dx, setDx] = useState(0);
+  const [below, setBelow] = useState(false);
   const tip = useRef(null);
   const pointer = useRef("");
   const id = useId();
   useLayoutEffect(() => {
-    if (!open || !tip.current) { setDx(0); return; }
-    const r = tip.current.getBoundingClientRect();
+    if (!open || !tip.current) { setDx(0); setBelow(false); return; }
+    // Keep the tip inside the viewport and inside any scroll box around it (e.g. a table header in .table-wrap clips it).
     const pad = 10;
-    setDx(r.left < pad ? pad - r.left : r.right > innerWidth - pad ? innerWidth - pad - r.right : 0);
+    let box = { left: 0, right: innerWidth, top: 0 };
+    for (let el = tip.current.parentElement?.parentElement; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
+        const b = el.getBoundingClientRect();
+        box = { left: Math.max(box.left, b.left), right: Math.min(box.right, b.right), top: Math.max(box.top, b.top) };
+      }
+    }
+    const r = tip.current.getBoundingClientRect();
+    setDx(r.left < box.left + pad ? box.left + pad - r.left : r.right > box.right - pad ? box.right - pad - r.right : 0);
+    setBelow(r.top < box.top + pad);
   }, [open]);
   const mouse = (e) => e.pointerType === "mouse";
   return (
@@ -57,7 +68,7 @@ export function Info({ children, size = 12, label = "More info", className = "",
       </button>
       <AnimatePresence>
         {open && (
-          <motion.span ref={tip} id={id} className={`tip ${wide ? "wide" : ""}`} role="tooltip"
+          <motion.span ref={tip} id={id} className={`tip ${wide ? "wide" : ""} ${below ? "below" : ""}`} role="tooltip"
             initial={{ opacity: 0, x: "calc(-50% + 0px)", y: 6 }} animate={{ opacity: 1, x: `calc(-50% + ${dx}px)`, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.15 }}>
             {children}
           </motion.span>

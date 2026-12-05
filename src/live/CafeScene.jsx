@@ -9,8 +9,9 @@ import { CameraControls, Instance, Instances, RoundedBox } from "@react-three/dr
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { createContext, memo, useContext, useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from "react";
 import * as THREE from "three";
-import { FLOOR, STATIONS, VIEWS, WALK, ZONES } from "./layout";
+import { FIXTURES, FLOOR, STATIONS, VIEWS, WALK, ZONES } from "./layout";
 import { MAX_GROUP, matchesFilter, STATUS } from "./logic";
+import { makeTableSim, makeTurns } from "./tableSim";
 
 const W = FLOOR.width / 2;
 const D = FLOOR.depth / 2;
@@ -482,18 +483,37 @@ const CARROM = { x: 3.7, z: D + 2.0 };
 function CarromCorner({ open, reduced }) {
   const m = useMats();
   const striker = useRef();
+  const coinRefs = useRef([]);
   const coins = useMemo(() => {
     const out = [{ p: [0, 0], c: "red" }];
     for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; out.push({ p: [Math.cos(a) * 0.035, Math.sin(a) * 0.035], c: k % 2 ? "black" : "white" }); }
     for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2 + 0.26; out.push({ p: [Math.cos(a) * 0.07, Math.sin(a) * 0.07], c: k % 2 ? "white" : "black" }); }
     return out;
   }, []);
-  useFrame(({ clock }) => {
-    if (!striker.current) return;
-    // every few seconds the front player flicks the striker towards the coins and it slides back
-    const t = (clock.elapsedTime % 5.5) / 5.5;
-    const k = reduced || !open ? 0 : t < 0.18 ? t / 0.18 : t < 0.5 ? 1 - (t - 0.18) / 0.32 : 0;
-    striker.current.position.set(0.02, 0.806, 0.3 - k * 0.2);
+  // The three seated players take turns: each puts the striker on their own baseline and flicks it at a coin.
+  const game = useMemo(() => {
+    let turn = 0;
+    const base = (b, rnd) => {
+      const off = (rnd() - 0.5) * 0.4;
+      const spot = [[off, 0.3], [-0.3, off], [off, -0.3]][turn++ % 3];
+      b.x = spot[0]; b.z = spot[1];
+    };
+    const sim = makeTableSim(
+      [...coins.map((c) => ({ x: c.p[0], z: c.p[1], r: 0.016 })), { x: 0.02, z: 0.3, r: 0.022, cue: true }],
+      { hw: 0.4, hd: 0.4, pockets: [[-0.385, -0.385], [0.385, -0.385], [-0.385, 0.385], [0.385, 0.385]], pocketR: 0.03,
+        friction: 2.4, roll: 0.12, cushion: 0.6, speed: [0.8, 1.25], seed: 11, beforeShot: base, onCueSink: base },
+    );
+    return { sim, turns: makeTurns(sim, { aim: 2.2, rerackBelow: 6, rerackPause: 3 }) };
+  }, [coins]);
+  useFrame((_, delta) => {
+    game.turns.tick(delta, open && !reduced);
+    game.sim.bodies.forEach((b, k) => {
+      const mesh = b.cue ? striker.current : coinRefs.current[k];
+      if (!mesh) return;
+      mesh.visible = b.on;
+      mesh.position.x = b.x;
+      mesh.position.z = b.z;
+    });
   });
   const sit = open ? [[0, 0.72, 0], [-0.72, 0, -Math.PI / 2], [0, -0.72, Math.PI]] : [];
   return (
@@ -503,7 +523,11 @@ function CarromCorner({ open, reduced }) {
       {[[-0.38, -0.38], [0.38, -0.38], [-0.38, 0.38], [0.38, 0.38]].map(([x, z]) => <Box key={`${x}${z}`} args={[0.05, 0.72, 0.05]} position={[x, 0.36, z]} m={m.woodDark} />)}
       <Box args={[0.98, 0.06, 0.98]} position={[0, 0.75, 0]} m={m.woodDark} />
       <mesh position={[0, 0.782, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.carromTop} receiveShadow><planeGeometry args={[0.84, 0.84]} /></mesh>
-      {coins.map((cn, k) => <Cyl key={k} args={[0.016, 0.016, 0.008, 14]} position={[cn.p[0], 0.788, cn.p[1]]} m={cn.c === "red" ? m.coinRed : cn.c === "black" ? m.coinBlack : m.coinWhite} cast={false} />)}
+      {coins.map((cn, k) => (
+        <mesh key={k} ref={(el) => { coinRefs.current[k] = el; }} position={[cn.p[0], 0.788, cn.p[1]]} material={cn.c === "red" ? m.coinRed : cn.c === "black" ? m.coinBlack : m.coinWhite}>
+          <cylinderGeometry args={[0.016, 0.016, 0.008, 14]} />
+        </mesh>
+      ))}
       <mesh ref={striker} position={[0.02, 0.806, 0.3]} material={m.coinWhite}><cylinderGeometry args={[0.022, 0.022, 0.01, 18]} /></mesh>
       {/* stools (always there) + players and friends while open */}
       {[[0, 0.72], [-0.72, 0], [0, -0.72]].map(([x, z]) => (
@@ -704,11 +728,14 @@ function Staff({ variant, position, rotation = 0, reduced }) {
     const t = clock.elapsedTime;
     if (chef) {
       // stir at the stove; every ~12 s walk over to the prep counter and back
-      const c = t % 12;
+      const c = t % 12; // chefAtStove(t) is c < 8 — StoveFire tosses the pan in the same window
       const step = c < 8 ? 0 : c < 9 ? (c - 8) : c < 11 ? 1 : 1 - (c - 11);
       root.current.position.x = position[0] + step * 0.9;
+      // right hand stirs; left hand grips the pan and lifts with each toss (every 3 s at the stove)
       if (armR.current) { armR.current.rotation.x = 1.1 + Math.sin(t * 5) * 0.25; armR.current.rotation.z = -0.25 + Math.cos(t * 5) * 0.2; }
-      if (armL.current) armL.current.rotation.x = 0.7;
+      const toss = c < 8 ? (t % 3) / 3 : 1;
+      const lift = toss < 0.35 ? Math.sin((toss / 0.35) * Math.PI) : 0;
+      if (armL.current) armL.current.rotation.x = 0.85 + lift * 0.5;
     } else {
       // tap the till, glance up at customers
       if (armR.current) armR.current.rotation.x = -0.95 + Math.sin(t * 9) * 0.08;
@@ -748,6 +775,155 @@ function Staff({ variant, position, rotation = 0, reduced }) {
           </>
         )}
       </group>
+    </group>
+  );
+}
+
+/** Customer wash basin against the back wall, inside a three-sided tiled surround: pedestal, bowl, tap, soap, mirror. */
+function WashBasin() {
+  const m = useMats();
+  const mirror = useMemo(() => new THREE.MeshStandardMaterial({ color: "#dfe8ee", roughness: 0.05, metalness: 1 }), []);
+  useEffect(() => () => mirror.dispose(), [mirror]);
+  const { x, z } = FIXTURES.washBasin;
+  return (
+    <group position={[x, 0, z]}>
+      {/* surround: tiled back panel, two side panels, a lintel with a light strip */}
+      <Box args={[0.8, 1.7, 0.03]} position={[0, 0.85, -0.01]} m={m.white} receive />
+      {[-1, 1].map((sd) => <Box key={sd} args={[0.05, 1.7, 0.56]} position={[sd * 0.425, 0.85, 0.27]} m={m.wall} />)}
+      <Box args={[0.9, 0.08, 0.56]} position={[0, 1.74, 0.27]} m={m.wall} />
+      <Box args={[0.7, 0.015, 0.03]} position={[0, 1.695, 0.48]} m={m.led} cast={false} />
+      <Cyl args={[0.07, 0.1, 0.78, 16]} position={[0, 0.39, 0.16]} m={m.white} />
+      <mesh position={[0, 0.83, 0.2]} material={m.white} castShadow><cylinderGeometry args={[0.24, 0.17, 0.12, 24, 1, true]} /></mesh>
+      <mesh position={[0, 0.775, 0.2]} material={m.metal}><cylinderGeometry args={[0.17, 0.17, 0.01, 24]} /></mesh>
+      <Box args={[0.5, 0.05, 0.12]} position={[0, 0.89, 0.02]} m={m.white} />
+      <Cyl args={[0.012, 0.012, 0.12, 8]} position={[0, 0.96, 0.05]} m={m.steel} />
+      <Box args={[0.02, 0.02, 0.1]} position={[0, 1.01, 0.1]} m={m.steel} />
+      <Box args={[0.06, 0.12, 0.05]} position={[0.18, 0.97, 0.03]} m={m.leather} />
+      <mesh position={[0, 1.12, 0.012]} material={mirror}><boxGeometry args={[0.42, 0.3, 0.01]} /></mesh>
+      <Box args={[0.46, 0.34, 0.008]} position={[0, 1.12, 0.006]} m={m.black} cast={false} />
+    </group>
+  );
+}
+
+/** Snack & drinks vending machine against the kitchen side wall, front facing right: lit glass front with rows of packs, keypad and tray. */
+function vendingTexture() {
+  return canvasTexture(256, (g, n) => {
+    g.fillStyle = "#0b1218"; g.fillRect(0, 0, n, n);
+    const packs = ["#e63946", "#f4a261", "#2a9d8f", "#e9c46a", "#457b9d", "#ff6fb5", "#8ac926", "#f77f00"];
+    for (let r = 0; r < 5; r++) {
+      g.fillStyle = "#1c2a35"; g.fillRect(10, 20 + r * 46 + 34, n - 20, 4); // shelf
+      for (let c = 0; c < 5; c++) {
+        g.fillStyle = packs[(r * 3 + c) % packs.length];
+        g.fillRect(18 + c * 46, 20 + r * 46, 32, 34);
+        g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(18 + c * 46, 20 + r * 46, 32, 6);
+      }
+    }
+  });
+}
+function VendingMachine() {
+  const m = useMats();
+  const front = useMemo(() => {
+    const t = vendingTexture();
+    return new THREE.MeshStandardMaterial({ map: t, emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.2 });
+  }, []);
+  const body = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1f6f9c", roughness: 0.5, metalness: 0.3 }), []);
+  useEffect(() => () => { front.map?.dispose(); front.dispose(); body.dispose(); }, [front, body]);
+  const { x, z } = FIXTURES.vending;
+  return (
+    <group position={[x, 0, z]} rotation={[0, Math.PI / 2, 0]}>
+      <mesh position={[0, 0.92, 0]} material={body} castShadow receiveShadow><boxGeometry args={[0.82, 1.84, 0.7]} /></mesh>
+      <mesh position={[-0.1, 1.08, 0.352]} material={front}><planeGeometry args={[0.56, 1.3]} /></mesh>
+      <Box args={[0.16, 0.5, 0.02]} position={[0.29, 1.3, 0.355]} m={m.black} cast={false} />
+      {[0, 1, 2].map((r) => [0, 1].map((c) => <Box key={`${r}${c}`} args={[0.045, 0.035, 0.012]} position={[0.26 + c * 0.06, 1.42 - r * 0.06, 0.37]} m={m.metal} cast={false} />))}
+      <Box args={[0.1, 0.03, 0.012]} position={[0.29, 1.16, 0.37]} m={m.led} cast={false} />
+      <Box args={[0.56, 0.16, 0.04]} position={[-0.1, 0.25, 0.34]} m={m.black} />
+      <Box args={[0.84, 0.05, 0.72]} position={[0, 1.86, 0]} m={m.led} cast={false} />
+      <pointLight position={[0, 1.1, 0.7]} color="#bfe6ff" intensity={0.9} distance={2.2} decay={2} />
+    </group>
+  );
+}
+
+/** Kitchen stove while open: flames under two pans, smoke rising into the hood, and the chef tossing the front pan
+ *  (a flare of fire and a few bits of food jump) whenever he is at the stove — same 12 s rhythm as Staff's chef. */
+const chefAtStove = (t) => t % 12 < 8;
+function StoveFire({ reduced }) {
+  const m = useMats();
+  const flames = useRef([]);
+  const smoke = useRef([]);
+  const panA = useRef();
+  const panB = useRef();
+  const bits = useRef([]);
+  const light = useRef();
+  const mats = useMemo(() => ({
+    flame: new THREE.MeshBasicMaterial({ color: "#ff8a1f", transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    core: new THREE.MeshBasicMaterial({ color: "#5fb8ff", transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    food: new THREE.MeshStandardMaterial({ color: "#d9a441", roughness: 0.8 }),
+    smoke: Array.from({ length: 12 }, () => new THREE.MeshBasicMaterial({ color: "#c9cdd1", transparent: true, opacity: 0, depthWrite: false })),
+  }), []);
+  useEffect(() => () => { mats.flame.dispose(); mats.core.dispose(); mats.food.dispose(); mats.smoke.forEach((x) => x.dispose()); }, [mats]);
+  // burner spots (kitchen-stove local): the chef tosses pan A, pan B simmers
+  const A = [-0.6, 0.12], B = [-1.0, 0.12];
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    const at = chefAtStove(t);
+    const toss = at && !reduced ? (t % 3) / 3 : 1; // a toss every 3 s while he's there
+    const lift = toss < 0.35 ? Math.sin((toss / 0.35) * Math.PI) : 0;
+    if (panA.current) {
+      panA.current.position.set(A[0] - lift * 0.05, 0.955 + lift * 0.09, A[1] + lift * 0.06);
+      panA.current.rotation.x = -lift * 0.45;
+    }
+    if (panB.current) panB.current.rotation.y = reduced ? 0 : Math.sin(t * 0.7) * 0.08;
+    // food bits fly up out of pan A and land back
+    bits.current.forEach((b, i) => {
+      if (!b) return;
+      const ph = Math.min(1, Math.max(0, (toss - 0.08 - i * 0.02) / 0.3));
+      const h = Math.sin(ph * Math.PI) * (0.16 + i * 0.03);
+      b.visible = at;
+      b.position.set(A[0] + Math.cos(i * 2.1) * 0.04, 0.975 + lift * 0.09 + h, A[1] + Math.sin(i * 2.1) * 0.04 + lift * 0.06);
+    });
+    // flames flicker; pan A flares when tossed
+    const flare = lift > 0.2 ? 1 + lift * 2.2 : 1;
+    flames.current.forEach((f, i) => {
+      if (!f) return;
+      const big = i < 4 ? flare : 1;
+      const fl = reduced ? 1 : 0.8 + Math.sin(t * 17 + i * 1.7) * 0.15 + Math.sin(t * 29 + i) * 0.08;
+      f.scale.set(1, fl * big, 1);
+    });
+    if (light.current) light.current.intensity = reduced ? 1.2 : (1.1 + Math.sin(t * 23) * 0.25) * (flare > 1 ? 2.2 : 1);
+    // smoke puffs: rise from both pans to the hood, grow and fade
+    smoke.current.forEach((p, i) => {
+      if (!p) return;
+      const life = reduced ? 0.5 : ((t * 0.32 + i / smoke.current.length) % 1);
+      const src = i % 2 ? A : B;
+      p.position.set(src[0] + Math.sin(life * 6 + i) * 0.06, 1.02 + life * 0.9, src[1] - life * 0.12);
+      p.scale.setScalar(0.05 + life * 0.16);
+      mats.smoke[i].opacity = reduced ? 0.12 : 0.32 * Math.sin(life * Math.PI) * (life < 0.95 ? 1 : 0);
+    });
+  });
+  const flameSet = (x, z, k0) => [0, 1, 2, 3].map((j) => {
+    const a = (j / 4) * Math.PI * 2;
+    return (
+      <mesh key={j} ref={(el) => { flames.current[k0 + j] = el; }} position={[x + Math.cos(a) * 0.055, 0.935, z + Math.sin(a) * 0.055]} material={j % 2 ? mats.core : mats.flame}>
+        <coneGeometry args={[0.018, 0.07, 8]} />
+      </mesh>
+    );
+  });
+  const pan = (ref, [x, z]) => (
+    <group ref={ref} position={[x, 0.955, z]}>
+      <mesh material={m.black} castShadow><cylinderGeometry args={[0.11, 0.09, 0.05, 20, 1, true]} /></mesh>
+      <mesh position={[0, -0.022, 0]} material={m.black}><cylinderGeometry args={[0.09, 0.09, 0.008, 20]} /></mesh>
+      <mesh position={[0, 0.0, 0.2]} rotation={[0.15, 0, 0]} material={m.woodDark}><boxGeometry args={[0.025, 0.02, 0.2]} /></mesh>
+    </group>
+  );
+  return (
+    <group>
+      {flameSet(A[0], A[1], 0)}
+      {flameSet(B[0], B[1], 4)}
+      {pan(panA, A)}
+      {pan(panB, B)}
+      {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { bits.current[i] = el; }} material={mats.food}><sphereGeometry args={[0.014, 8, 6]} /></mesh>)}
+      {mats.smoke.map((mt, i) => <mesh key={i} ref={(el) => { smoke.current[i] = el; }} material={mt}><sphereGeometry args={[1, 10, 8]} /></mesh>)}
+      <pointLight ref={light} position={[-0.8, 1.15, 0.2]} color="#ff9a3c" intensity={1.2} distance={2.2} decay={2} />
     </group>
   );
 }
@@ -1111,11 +1287,14 @@ function CounterAndKitchen({ counter, kitchen, ui, registry }) {
       <Box args={[0.1, 1.3, 2.9]} position={[k.x0, 0.65, -4.05]} m={m.wall} />
       <Box args={[0.1, 1.3, 2.9]} position={[k.x1, 0.65, -4.05]} m={m.wall} />
       <Box args={[0.06, 0.03, 2.9]} position={[k.x1, 1.31, -4.05]} m={m.led} cast={false} />
+      <WashBasin />
+      <VendingMachine />
       {kitchen && (
         <StationShell station={kitchen} ui={ui} pad={[4.0, 2.7]} labelY={2.6} hit={{ pos: [0, 1, 0], size: [4, 2, 2.6] }}>
           <group position={[0, 0, -1.05]}>
             <Box args={[3.6, 0.9, 0.62]} position={[0, 0.45, 0]} m={m.steel} />
             {[-1.0, -0.6].map((x) => [-0.12, 0.12].map((dz) => <Cyl key={`${x}${dz}`} args={[0.09, 0.09, 0.02, 16]} position={[x, 0.91, dz]} m={m.black} />))}
+            {kitchen.status !== "closed" && <StoveFire reduced={ui.reduced} />}
             <Box args={[0.55, 0.12, 0.45]} position={[0.1, 0.96, 0]} m={m.black} />
             <Box args={[0.3, 0.08, 0.25]} position={[0.7, 0.95, 0]} m={m.warm} cast={false} />
             <Box args={[1.6, 0.4, 0.7]} position={[-0.6, 2.05, 0.05]} m={m.steel} />
@@ -1152,23 +1331,16 @@ function TableCues({ busy, casual, reduced }) {
 }
 
 function CasualPool({ reduced }) {
-  const m = useMats();
   const group = useRef();
   const shooter = useRef();
-  const ball = useRef();
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     const on = casualPlaying(t, reduced);
     if (group.current) group.current.visible = on;
     if (!on || reduced) return;
-    const c = (t % 6) / 6; // one shot every 6 seconds: draw back, strike, follow through
+    const c = (t % 6) / 6; // the shooter leans in, draws back and follows through now and then
     const pull = c < 0.25 ? -(c / 0.25) * 0.12 : c < 0.3 ? -0.12 + ((c - 0.25) / 0.05) * 0.2 : 0.08 * (1 - Math.min(1, (c - 0.3) / 0.3));
     if (shooter.current) shooter.current.position.x = -1.05 + pull;
-    if (ball.current) {
-      const r = c < 0.3 ? 0 : Math.min(1, (c - 0.3) / 0.45);
-      const e = 1 - (1 - r) * (1 - r); // ease-out roll
-      ball.current.position.set(-0.4 + e * 0.75, 0.83, 0.3 - e * 0.55);
-    }
   });
   return (
     <group ref={group}>
@@ -1176,7 +1348,6 @@ function CasualPool({ reduced }) {
         <Person position={[0, 0, 0]} rotation={-Math.PI / 2} pose="stand" i={31} reduced={reduced} />
       </group>
       <Person position={[0.95, 0, 1.6]} rotation={2.5} pose="stand" i={33} reduced={reduced} prop={false} />
-      <mesh ref={ball} position={[-0.4, 0.83, 0.3]} material={m.white}><sphereGeometry args={[0.028, 16, 12]} /></mesh>
     </group>
   );
 }
@@ -1188,9 +1359,30 @@ function PoolTable({ station, ui }) {
     const out = [];
     let n = 0;
     for (let row = 0; row < 5; row++) for (let i = 0; i <= row; i++) out.push({ p: [(i - row / 2) * 0.06, 0.83, -0.65 - row * 0.052], c: colors[n++] });
-    out.push({ p: [0, 0.83, 0.75], c: "#f8f8f2" });
+    out.push({ p: [0, 0.83, 0.75], c: "#f8f8f2", cue: true });
     return out;
   }, []);
+  // Balls really roll while someone plays (a booking, or the casual players on a free table): break, collisions,
+  // cushions and pockets; the table re-racks when only a couple of balls are left.
+  const ballRefs = useRef([]);
+  const game = useMemo(() => {
+    const sim = makeTableSim(balls.map((b) => ({ x: b.p[0], z: b.p[2], r: 0.028, cue: !!b.cue })), {
+      hw: 0.62, hd: 1.24, pocketR: 0.06, friction: 0.9, roll: 0.06, cushion: 0.78, speed: [1.6, 2.6], seed: 5, breakBoost: 1.8,
+      pockets: [[-0.62, -1.24], [0.62, -1.24], [-0.62, 1.24], [0.62, 1.24], [-0.62, 0], [0.62, 0]],
+    });
+    return { sim, turns: makeTurns(sim, { aim: 2.4, rerackBelow: 3, rerackPause: 3 }) };
+  }, [balls]);
+  const casual = station.status === "available" && !station.frozen && ui.cafeOpen !== false;
+  useFrame(({ clock }, delta) => {
+    const playing = !ui.reduced && !station.frozen && (station.status === "occupied" || (casual && casualPlaying(clock.elapsedTime, ui.reduced)));
+    game.turns.tick(delta, playing);
+    game.sim.bodies.forEach((b, k) => {
+      const inst = ballRefs.current[k];
+      if (!inst) return;
+      inst.position.set(b.x, 0.83, b.z);
+      inst.scale.setScalar(b.on ? 1 : 0.0001); // potted
+    });
+  });
   return (
     <StationShell station={station} ui={ui} pad={[3.6, 5.2]} labelY={2.05} hit={{ pos: [0, 0.6, 0], size: [2.4, 1.2, 3.8] }}>
       <Box args={[1.3, 0.55, 2.5]} position={[0, 0.48, 0]} m={m.woodDark} />
@@ -1201,16 +1393,16 @@ function PoolTable({ station, ui }) {
       <Instances limit={16} castShadow>
         <sphereGeometry args={[0.028, 16, 12]} />
         <meshStandardMaterial roughness={0.15} metalness={0.05} />
-        {balls.map((b, i) => <Instance key={i} position={b.p} color={b.c} />)}
+        {balls.map((b, i) => <Instance key={i} ref={(el) => { ballRefs.current[i] = el; }} position={b.p} color={b.c} />)}
       </Instances>
-      <TableCues busy={station.status === "occupied"} casual={station.status === "available" && !station.frozen && ui.cafeOpen !== false} reduced={ui.reduced} />
+      <TableCues busy={station.status === "occupied"} casual={casual} reduced={ui.reduced} />
       <Box args={[0.5, 0.06, 2.2]} position={[0, 1.95, 0]} m={m.black} />
       <Box args={[0.42, 0.02, 2.1]} position={[0, 1.915, 0]} m={m.warm} cast={false} />
       <pointLight position={[0, 1.7, 0]} color="#ffe2b0" intensity={station.status === "occupied" ? 5 : 2.5} distance={4} decay={2} />
       {station.status === "occupied" && [[-1.05, 0.3, -Math.PI / 2], [1.05, -0.5, Math.PI / 2], [0.1, 1.85, 0], [-0.2, -1.9, Math.PI]]
         .slice(0, Math.max(1, Math.min(station.players || 1, 4)))
         .map(([x, z, r], k) => <Person key={k} position={[x, 0, z]} rotation={r} pose="stand" i={k + 5} reduced={ui.reduced} />)}
-      {station.status === "available" && !station.frozen && ui.cafeOpen !== false && <CasualPool reduced={ui.reduced} />}
+      {casual && <CasualPool reduced={ui.reduced} />}
       {station.frozen && <MaintenanceBarrier width={1.5} position={[0, 0, 2.0]} />}
     </StationShell>
   );

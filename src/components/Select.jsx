@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { Children, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -151,6 +151,104 @@ export default function Select({ value, onChange, children, options, className =
                 className={`sel-opt ${i === active ? "active" : ""} ${on ? "on" : ""} ${o.disabled ? "off" : ""}`}
                 onPointerEnter={() => setActive(i)} onClick={() => choose(o)}>
                 <span>{o.label || " "}</span>
+                {on && <Check size={15} aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ul>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+/**
+ * Type-or-pick text field: the same text box searches the suggestions and accepts a new value.
+ * options: strings, plus { group: "Heading" } markers. onChange(text) gets the plain string.
+ * Keyboard: ↑ ↓ to move, Enter to pick (or keep what's typed), Esc to close.
+ */
+export function Combobox({ value, onChange, options = [], placeholder = "Type or pick…", maxLength = 60, className = "", addLabel = "Add", ...rest }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState(null); // what the user is typing (null = show every suggestion)
+  const [active, setActive] = useState(-1);
+  const [pos, setPos] = useState(null);
+  const box = useRef(null);
+  const list = useRef(null);
+  const listId = useId();
+  const val = value || "";
+  const q = (query ?? "").trim().toLowerCase();
+
+  // filter the suggestions; keep a group heading only if something under it matches
+  const shown = useMemo(() => {
+    const out = [];
+    let head = null;
+    for (const o of options) {
+      if (typeof o === "object" && o?.group) { head = o.group; continue; }
+      if (q && !String(o).toLowerCase().includes(q)) continue;
+      if (out.some((x) => x.value?.toLowerCase() === String(o).toLowerCase())) continue; // no duplicates across groups
+      if (head) { out.push({ group: head }); head = null; }
+      out.push({ value: String(o) });
+    }
+    const typed = (query ?? "").trim();
+    if (typed && !out.some((x) => x.value?.toLowerCase() === typed.toLowerCase())) out.unshift({ value: typed, add: true });
+    return out;
+  }, [options, q, query]);
+  const items = useMemo(() => shown.filter((o) => !o.group), [shown]);
+
+  const place = useCallback(() => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom - 10;
+    const above = r.top - 10;
+    const up = below < 200 && above > below;
+    setPos({ left: r.left, width: r.width, top: up ? undefined : r.bottom + 6, bottom: up ? window.innerHeight - r.top + 6 : undefined,
+      maxHeight: Math.max(150, Math.min(300, up ? above : below)), up });
+  }, []);
+  useLayoutEffect(() => { if (open) place(); }, [open, place, shown.length]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target) && !list.current?.contains(e.target)) close(); };
+    const reflow = (e) => { if (!list.current?.contains(e.target)) place(); };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", reflow, true);
+    return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", place); window.removeEventListener("scroll", reflow, true); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && active >= 0) list.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" }); }, [open, active]);
+
+  function close() { setOpen(false); setQuery(null); setActive(-1); }
+  const pick = (text) => { onChange?.(text); close(); };
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); if (!open) setOpen(true); setActive((i) => Math.min(items.length - 1, i + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === "Enter") { if (open) { e.preventDefault(); if (active >= 0 && items[active]) pick(items[active].value); else if (query !== null) pick(query.trim()); else close(); } }
+    else if (e.key === "Escape") { if (open) { e.preventDefault(); e.stopPropagation(); close(); } }
+    else if (e.key === "Tab") { if (query !== null && query.trim()) onChange?.(query.trim()); close(); }
+  };
+
+  return (
+    <>
+      <div ref={box} className={`input-wrap combo ${open ? "open" : ""} ${className}`}>
+        <input className="input" role="combobox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-autocomplete="list"
+          aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined} maxLength={maxLength} placeholder={placeholder}
+          value={query ?? val} onFocus={() => setOpen(true)}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(-1); }} onKeyDown={onKeyDown} {...rest} />
+        <button type="button" className="combo-caret" tabIndex={-1} aria-label="Show suggestions" onClick={() => (open ? close() : (setOpen(true), box.current?.querySelector("input")?.focus()))}>
+          <ChevronDown size={16} className="sel-caret" aria-hidden="true" />
+        </button>
+      </div>
+      {open && pos && shown.length > 0 && createPortal(
+        <ul ref={list} id={listId} role="listbox" className={`sel-list ${pos.up ? "up" : ""}`}
+          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.width, maxHeight: pos.maxHeight }}>
+          {shown.map((o, k) => {
+            if (o.group) return <li key={`g${k}`} className="sel-group" role="presentation">{o.group}</li>;
+            const i = items.indexOf(o);
+            const on = !o.add && o.value.toLowerCase() === val.toLowerCase();
+            return (
+              <li key={`${o.value}-${k}`} id={`${listId}-${i}`} data-i={i} role="option" aria-selected={on}
+                className={`sel-opt ${i === active ? "active" : ""} ${on ? "on" : ""}`}
+                onPointerEnter={() => setActive(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => pick(o.value)}>
+                <span>{o.add ? <><Plus size={14} style={{ verticalAlign: -2 }} /> {addLabel} “{o.value}”</> : o.value}</span>
                 {on && <Check size={15} aria-hidden="true" />}
               </li>
             );

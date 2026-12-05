@@ -32,8 +32,9 @@ export function setConsent(choice) {
 export const openConsentSettings = () => window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT));
 
 /**
- * Analytics provider hook. OPEN QUESTION: no provider chosen yet, so nothing loads.
- * When one is chosen, inject its script here; it then runs only for visitors who accepted.
+ * Analytics hook. Decision (2026-12-05): no analytics on this site, so nothing loads.
+ * If that changes, inject the provider's script here (it then runs only for visitors who accepted)
+ * and update the privacy policy.
  */
 let analyticsLoaded = false;
 export function loadAnalytics() {

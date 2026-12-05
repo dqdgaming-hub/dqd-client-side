@@ -1,20 +1,20 @@
 import { GoogleLogin } from "@react-oauth/google";
 import { AnimatePresence, motion } from "framer-motion";
-import { Cake, CalendarDays, Check, Clock, Hourglass, MessageCircle, Minus, PhoneCall, Plus, Search, Sparkles, UserPlus, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Cake, CalendarDays, Check, ChevronDown, Clock, Gamepad2, Hourglass, MessageCircle, Minus, Package, PhoneCall, Plus, Search, Sparkles, Trophy, UserPlus, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { CONTACT, LIMITS, BOOKING_MAX_PLAYERS } from "../lib/constants";
 import { useSite, useToast, useAuth } from "../lib/context";
 import { clean, fmtDate, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
 import { emailFromGoogleCredential, visitorContext } from "../lib/visitor";
-import { Button, Field, Info, ItemArt, Segmented } from "../components/ui";
+import { Button, Field, Info, ItemArt, LucideIcon, Segmented } from "../components/ui";
 import WhatsAppSend from "../components/WhatsAppSend";
 
 
 function Step({ n, title, info, children, done }) {
   return (
-    <motion.section layout initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} style={{ padding: "18px 0", borderBottom: "1px dashed var(--line-strong)" }}>
+    <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} style={{ padding: "18px 0", borderBottom: "1px dashed var(--line-strong)" }}>
       <div className="row" style={{ marginBottom: 12 }}>
         <span style={{ width: 26, height: 26, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, background: done ? "var(--mint)" : "var(--surface-3)", color: done ? "var(--on-accent)" : "var(--text-2)", transition: "all .3s" }}>
           {done ? <Check size={15} /> : n}
@@ -42,29 +42,147 @@ function Counter({ value, min = 1, max = 10, onChange }) {
   );
 }
 
-/** Item picker for when the flow is opened without a specific item (dashboard / admin). */
+/* ───────── item picker (dashboard / admin, when the flow opens without a specific item) ─────────
+ * No framer layout / layoutId animations here: they resized the page on every change and made it flicker.
+ * Hover / selected states are plain CSS transitions. */
+function PickCard({ it, kind, onPick }) {
+  return (
+    <button type="button" onClick={() => onPick(it)} className="pick-card">
+      <ItemArt item={it} ratio="16/11" radius={14} icon={kind === "event" ? "trophy" : kind === "combo" ? "package" : kind === "space" ? "clapperboard" : undefined} />
+      <span className="pick-card-body">
+        <b>{clean(it.title || it.name)}</b>
+        <span className="pick-card-meta">
+          {kind === "event" ? fmtDate(it.date) : kind === "combo" ? inr(it.price) : kind === "space" ? `${inr(it.hourly_rate)}/hr` : <>{inr(it.default_rate)}<small> / player / hr</small></>}
+          <span className="pick-card-go" aria-hidden="true"><ArrowRight size={14} /></span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** Mobile-only category picker: a trigger card that unfolds into a list of categories (icon, count, price). */
+function CategoryDropdown({ options, value, onChange, fromRate }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const current = options.find((o) => o.c.slug === value) || options[0];
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div ref={box} className={`pick-dd ${open ? "open" : ""}`}>
+      <button type="button" className="pick-dd-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="pick-dd-ic"><LucideIcon name={current.c.icon} size={22} /></span>
+        <span className="pick-dd-label">
+          <small>Category</small>
+          <b>{current.c.name}</b>
+        </span>
+        <span className="pill ice">{current.games.length}</span>
+        <ChevronDown size={20} className="pick-dd-caret" aria-hidden="true" />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul role="listbox" aria-label="Game categories" className="pick-dd-list"
+            initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
+            {options.map(({ c, games: list }) => {
+              const on = c.slug === current.c.slug;
+              return (
+                <li key={c.id} role="option" aria-selected={on}>
+                  <button type="button" className={`pick-dd-opt ${on ? "on" : ""}`} onClick={() => { onChange(c.slug); setOpen(false); }}>
+                    <span className="pick-dd-opt-ic"><LucideIcon name={c.icon} size={18} /></span>
+                    <span className="pick-dd-label">
+                      <b>{c.name}</b>
+                      <small>{list.length} game{list.length === 1 ? "" : "s"} · from {inr(fromRate(list))}/hr</small>
+                    </span>
+                    {on ? <Check size={18} className="pick-dd-check" /> : <ArrowRight size={16} className="pick-dd-go" />}
+                  </button>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Games: category tiles (a dropdown on mobile) to filter, a search box, and games grouped under their category. */
+function GamePicker({ games, cats, onPick }) {
+  const [cat, setCat] = useState("all");
+  const [q, setQ] = useState("");
+  const groups = useMemo(() => {
+    const known = cats.map((c) => ({ c, games: games.filter((g) => g.category === c.id) })).filter((x) => x.games.length);
+    const rest = games.filter((g) => !cats.some((c) => c.id === g.category));
+    return rest.length ? [...known, { c: { id: "other", slug: "other", name: "More games", icon: "gamepad-2" }, games: rest }] : known;
+  }, [games, cats]);
+  const needle = q.trim().toLowerCase();
+  const shown = groups
+    .filter((x) => cat === "all" || x.c.slug === cat)
+    .map((x) => ({ ...x, games: needle ? x.games.filter((g) => clean(g.title).toLowerCase().includes(needle)) : x.games }))
+    .filter((x) => x.games.length);
+  const fromRate = (list) => Math.min(...list.map((g) => Number(g.default_rate) || 0));
+  const options = [{ c: { id: "all", slug: "all", name: "All games", icon: "layout-grid" }, games }, ...groups];
+  return (
+    <div className="stack" style={{ gap: 16 }}>
+      <CategoryDropdown options={options} value={cat} onChange={setCat} fromRate={fromRate} />
+      <div className="pick-cats" role="tablist" aria-label="Game categories">
+        {options.map(({ c, games: list }) => {
+          const on = cat === c.slug;
+          return (
+            <button key={c.id} type="button" role="tab" aria-selected={on} className={`pick-cat ${on ? "on" : ""}`} onClick={() => setCat(c.slug)}>
+              <span className="pick-cat-ic"><LucideIcon name={c.icon} size={20} /></span>
+              <span className="pick-cat-name">{c.name}</span>
+              <span className="pick-cat-sub">{list.length} game{list.length === 1 ? "" : "s"} · from {inr(fromRate(list))}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="input-wrap">
+        <Search size={17} />
+        <input className="input" placeholder="Search a game, e.g. FIFA" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search games" />
+      </div>
+      {!shown.length ? (
+        <p className="muted">No games match “{q}”. <button type="button" className="btn sm ghost" onClick={() => { setQ(""); setCat("all"); }}>Show all games</button></p>
+      ) : (
+        <motion.div key={cat} className="stack" style={{ gap: 18 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+          {shown.map(({ c, games: list }) => (
+            <section key={c.id} className="pick-group">
+              <div className="pick-group-head">
+                <span className="pick-group-ic"><LucideIcon name={c.icon} size={16} /></span>
+                <h5>{c.name}</h5>
+                <span className="pill">{list.length}</span>
+              </div>
+              <div className="pick-grid">{list.map((it) => <PickCard key={it.id} it={it} kind="game" onPick={onPick} />)}</div>
+            </section>
+          ))}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
 function ItemPicker({ kind, setKind, onPick, catalog }) {
   const list = catalog[kind] || [];
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className="stack" style={{ gap: 16 }}>
       <div style={{ overflowX: "auto" }}>
         <Segmented value={kind} onChange={setKind} layoutId="kindpick" options={[
-          { value: "game", label: "Games" }, { value: "event", label: "Events" }, { value: "combo", label: "Combos" },
+          { value: "game", label: <><Gamepad2 size={14} /> Games</> }, { value: "event", label: <><Trophy size={14} /> Events</> }, { value: "combo", label: <><Package size={14} /> Combos</> },
         ]} />
       </div>
-      {!list.length ? <p className="muted">Nothing available here right now.</p> : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 12 }}>
-          {list.map((it) => (
-            <motion.button whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }} key={it.id} type="button" onClick={() => onPick(it)} className="card" style={{ padding: 8, textAlign: "left", cursor: "pointer" }}>
-              <ItemArt item={it} ratio="16/11" radius={14} icon={kind === "event" ? "trophy" : kind === "combo" ? "package" : kind === "space" ? "clapperboard" : undefined} />
-              <div style={{ padding: "8px 4px 2px", fontWeight: 700, fontSize: 14 }}>{clean(it.title || it.name)}</div>
-              <div className="muted" style={{ padding: "0 4px 4px", fontSize: 12.5 }}>
-                {kind === "event" ? fmtDate(it.date) : kind === "combo" ? inr(it.price) : kind === "space" ? `${inr(it.hourly_rate)}/hr` : `${inr(it.default_rate)}/hr`}
-              </div>
-            </motion.button>
-          ))}
-        </div>
-      )}
+      {!catalog.game ? (
+        <div className="pick-grid">{[1, 2, 3, 4].map((i) => <div key={i} className="skeleton" style={{ height: 170, borderRadius: 18 }} />)}</div>
+      ) : !list.length ? <p className="muted">Nothing available here right now.</p>
+        : kind === "game" ? <GamePicker games={list} cats={catalog.categories || []} onPick={onPick} />
+        : (
+          <motion.div key={kind} className="pick-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+            {list.map((it) => <PickCard key={it.id} it={it} kind={kind} onPick={onPick} />)}
+          </motion.div>
+        )}
     </div>
   );
 }
@@ -147,10 +265,17 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
   const [quoteErr, setQuoteErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const top = useRef(null);
+  // after picking from a long list, bring the next steps into view instead of leaving the page scrolled far down
+  const pick = (it) => {
+    setItem(it);
+    requestAnimationFrame(() => { if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  };
 
   useEffect(() => {
     if (initialItem) return;
-    api.get("/home").then((r) => setCatalog({ game: r.data.games, event: r.data.events, combo: r.data.combos })).catch(() => {});
+    api.get("/home").then((r) => setCatalog({ game: r.data.games, event: r.data.events, combo: r.data.combos, categories: r.data.categories }))
+      .catch(() => setCatalog({ game: [], event: [], combo: [], categories: [] }));
   }, [initialItem]);
 
   // Groups of up to 10 (combo packs: their own size, max 10; events: seats left, max 10)
@@ -169,6 +294,23 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
   useEffect(() => {
     setNames((n) => Array.from({ length: players }, (_, i) => n[i] || { name: "", phone: "" }));
   }, [players]);
+  // Staff booking: player 1 is the customer chosen above (registered customer or walk-in guest). It follows the
+  // customer details until staff type something else into player 1.
+  const autoP1 = useRef({ name: "", phone: "" });
+  const custName = mode === "admin" ? (customer.user?.full_name || customer.guest_name || "").trim() : "";
+  const custPhone = mode === "admin" ? (customer.user?.phone || customer.whatsapp_phone || customer.guest_phone || "").trim() : "";
+  useEffect(() => {
+    if (mode !== "admin") return;
+    setNames((n) => {
+      const [first = { name: "", phone: "" }, ...rest] = n;
+      const next = {
+        name: !first.name || first.name === autoP1.current.name ? custName : first.name,
+        phone: !first.phone || first.phone === autoP1.current.phone ? custPhone : first.phone,
+      };
+      autoP1.current = { name: custName, phone: custPhone };
+      return next.name === first.name && next.phone === first.phone ? n : [next, ...rest];
+    });
+  }, [mode, custName, custPhone]);
 
   const days = useMemo(() => {
     const out = [];
@@ -292,10 +434,10 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
   }
 
   return (
-    <div>
+    <div ref={top} style={{ scrollMarginTop: 80 }}>
       {!initialItem && (
         <Step n={1} title={item ? `Selected: ${clean(item.title || item.name)}` : "What would you like to book?"} done={!!item}>
-          {item ? <button type="button" className="btn sm" onClick={() => setItem(null)}>Change</button> : <ItemPicker kind={kind} setKind={setKind} onPick={setItem} catalog={catalog} />}
+          {item ? <button type="button" className="btn sm" onClick={() => setItem(null)}>Change</button> : <ItemPicker kind={kind} setKind={setKind} onPick={pick} catalog={catalog} />}
         </Step>
       )}
       <AnimatePresence>
@@ -374,7 +516,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
                   {names.map((p, i) => (
                     <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} className="row">
                       <span className="pill" style={{ minWidth: 34, justifyContent: "center" }}>{i + 1}</span>
-                      <input className="input" placeholder={i === 0 ? "Your name" : `Player ${i + 1} name`} value={p.name} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                      <input className="input" placeholder={i === 0 ? (mode === "admin" ? "Customer name" : "Your name") : `Player ${i + 1} name`} value={p.name} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
                       <input className="input hide-sm" style={{ maxWidth: 190 }} placeholder="Mobile (optional)" inputMode="tel" value={p.phone} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
                     </motion.div>
                   ))}

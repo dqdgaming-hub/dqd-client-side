@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import {
-  Activity, AlertTriangle, Cake, CalendarHeart, CheckCircle2, Clock3, Coins, Cpu, Database, Download, Gauge, HardDrive, Mail, MessageCircle, Monitor, PartyPopper, Pencil, Plus, RefreshCcw, Save, Search, Server, Star, Trash2, Upload, Users, Wifi, XCircle,
+  Activity, AlertTriangle, Cake, CalendarHeart, CheckCircle2, Clock3, Coins, Cpu, Database, Download, Gauge, HardDrive, Mail, MessageCircle, Monitor, PartyPopper, Pencil, Plus, RefreshCcw, Save, Search, Send, Server, Star, Trash2, Upload, Users, Wifi, XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -15,7 +15,7 @@ import { bytes, fmtDate, fmtDateTime, fmtHour, inr, isoDate, timeAgo } from "../
 import { useSeo } from "../../lib/seo";
 import { Panel, tooltipStyle } from "./AdminCore";
 
-import Select from "../../components/Select";
+import Select, { Combobox } from "../../components/Select";
 /* ───────────────────────── closed today switch ───────────────────────── */
 function ClosedToday({ s, busy, save }) {
   const [note, setNote] = useState(s.closed_note || "");
@@ -262,18 +262,34 @@ export function AdminFeedback() {
 }
 
 /* ───────────────────────── finance ───────────────────────── */
-const CATS = { income: ["Food & drinks", "Merchandise", "Sponsorship", "Event fees", "Other income"], expense: ["Rent", "Salaries", "Electricity", "Internet", "Games & subscriptions", "Equipment", "Repairs", "Marketing", "Snacks stock", "Other expense"] };
+// Suggested categories. Staff can also type any new one; categories already used are suggested first.
+const CATS = {
+  income: ["Walk-in sessions (cash)", "Food & drinks", "Snacks & beverages", "Birthday parties", "Private screenings", "Tournament entry fees",
+    "Event fees", "Corporate bookings", "Merchandise", "Gift cards", "Sponsorship", "Advertising", "Deposits", "Refund received", "Other income"],
+  expense: ["Rent", "Salaries", "Staff incentives", "Electricity", "Water", "Internet", "Phone & mobile", "Games & subscriptions",
+    "PlayStation Plus / online", "Consoles & controllers", "Equipment", "Repairs & maintenance", "Furniture & interior", "Cleaning & housekeeping",
+    "Snacks stock", "Kitchen supplies", "Gas / LPG", "Marketing", "Social media ads", "Printing & stationery", "Software & website",
+    "Bank & payment charges", "Taxes & GST", "Licences & permits", "Insurance", "Security", "Transport & delivery", "Events & prizes",
+    "Refunds to customers", "Loan / EMI", "Other expense"],
+};
 
 function FinanceModal({ entry, onClose, onSaved }) {
   const toast = useToast();
   const isNew = entry === "new";
   const [f, setF] = useState(() => isNew
-    ? { date: isoDate(new Date()), kind: "expense", category: CATS.expense[0], title: "", amount: "", note: "" }
-    : { date: entry.date, kind: entry.kind, category: entry.category || CATS[entry.kind][0], title: entry.title, amount: entry.amount, note: entry.note || "" });
+    ? { date: isoDate(new Date()), kind: "expense", category: "", title: "", amount: "", note: "" }
+    : { date: entry.date, kind: entry.kind, category: entry.category || "", title: entry.title, amount: entry.amount, note: entry.note || "" });
   const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState({ income: [], expense: [] });
+  useEffect(() => { api.get("/admin/finance/categories", { silent: true }).then((r) => setUsed(r.data)).catch(() => {}); }, []);
+  const catOptions = useMemo(() => {
+    const before = used[f.kind] || [];
+    return [...(before.length ? [{ group: "Used before" }, ...before] : []), { group: "Suggestions" }, ...CATS[f.kind]];
+  }, [used, f.kind]);
   const save = async (e) => {
     e?.preventDefault();
     if (!f.title.trim() || !f.amount) { toast.error("Add a description and an amount."); return; }
+    if (!f.category.trim()) { toast.error("Pick a category or type a new one."); return; }
     setBusy(true);
     try {
       if (isNew) await api.post("/admin/finance", f); else await api.patch(`/admin/finance/${entry.id}`, f);
@@ -286,10 +302,13 @@ function FinanceModal({ entry, onClose, onSaved }) {
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><Button className="primary" loading={busy} onClick={save}>{isNew ? "Add entry" : "Save changes"}</Button></>}>
       <form className="form-grid" onSubmit={save}>
         <Field label="Type" className="full">
-          <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k, category: CATS[k][0] })} layoutId="fin-kind" options={[{ value: "expense", label: "Expense" }, { value: "income", label: "Income" }]} />
+          <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k, category: "" })} layoutId="fin-kind" options={[{ value: "expense", label: "Expense" }, { value: "income", label: "Income" }]} />
         </Field>
         <Field label="Date"><input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-        <Field label="Category"><Select className="select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{CATS[f.kind].map((c) => <option key={c} value={c}>{c}</option>)}</Select></Field>
+        <Field label="Category" required info="Type to search, or type a new category and pick “Add”. New ones are suggested next time.">
+          <Combobox value={f.category} onChange={(v) => setF((x) => ({ ...x, category: v }))} options={catOptions}
+            placeholder={f.kind === "expense" ? "e.g. Electricity" : "e.g. Birthday parties"} aria-label="Category" addLabel="Add category" />
+        </Field>
         <Field label="Description" required className="full"><input className="input" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={f.kind === "expense" ? "e.g. KSEB bill — November" : "e.g. Birthday party snacks"} /></Field>
         <Field label="Amount (₹)" required><input className="input" type="number" min="0" step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <Field label="Note (optional)"><input className="input" value={f.note} maxLength={255} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Bill no., vendor…" /></Field>
@@ -635,9 +654,10 @@ export function AdminSettings() {
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
   useSeo({ title: "Settings", noindex: true });
+  const isSuper = user?.role === "super_admin";
+  const [greetCounts, loadGreetCounts] = useGreetingCounts(isSuper);
   useEffect(() => { api.get("/admin/site-settings").then((r) => setS(r.data)).catch(() => {}); }, []);
   if (!s) return <Skeleton h={300} />;
-  const isSuper = user?.role === "super_admin";
   const save = async (patch) => {
     setBusy(true);
     try { const r = await api.patch("/admin/site-settings", patch); setS(r.data); toast.ok("Settings saved — visitors see it on their next page load."); }
@@ -645,7 +665,7 @@ export function AdminSettings() {
   };
   const toggleSeason = (k) => save({ disabled_seasons: s.disabled_seasons.includes(k) ? s.disabled_seasons.filter((x) => x !== k) : [...s.disabled_seasons, k] });
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 1000 }}>
+    <div className="stack" style={{ gap: 16 }}>
       <ClosedToday s={s} busy={busy} save={save} />
       <Panel title={<><Clock3 size={16} /> Opening hours</>} info="Booking slots, the website and the WhatsApp messages all follow these hours. A closing hour earlier than the opening hour means the venue stays open past midnight.">
         <div className="row wrap" style={{ gap: 14, alignItems: "flex-end" }}>
@@ -700,8 +720,7 @@ export function AdminSettings() {
       </Panel>
       {!isSuper && <p className="hint">Season mode and birthday wishes are managed by the super admin.</p>}
       {isSuper && <>
-      <FestivalGreetings seasons={s.seasons} current={s.current_season} />
-      <Panel title={<><PartyPopper size={16} /> Season mode</>} info={`Automatic mode starts each festival's look ${s.lead_days} days before the date. If two overlap, the earlier one shows first; the next one takes over the day after.`}>
+      <Panel title={<><PartyPopper size={16} /> Season mode</>} info={`Automatic mode starts each festival's look ${s.lead_days} days before the date and ends on the day. Christmas starts 10 days before; Christmas and New Year (from the eve) keep going for 4 days after; Ramadan runs the whole month. If two overlap, the earlier one shows first.`}>
         <div className="stack">
           <div className="row wrap" style={{ gap: 12 }}>
             <Segmented value={s.season_mode} onChange={(v) => save({ season_mode: v })} options={[{ value: "auto", label: "Automatic" }, { value: "manual", label: "Force a season" }, { value: "off", label: "Off" }]} layoutId="smode" />
@@ -710,18 +729,28 @@ export function AdminSettings() {
           {s.season_mode === "manual" && (
             <Field label="Season to show"><Select className="select" style={{ maxWidth: 320 }} value={s.manual_season} onChange={(e) => save({ manual_season: e.target.value })}><option value="">Choose…</option>{s.seasons.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</Select></Field>
           )}
+          <FestivalApiCheck s={s} onDone={(fc) => setS((x) => ({ ...x, festival_check: fc }))} />
           <div className="table-wrap">
             <table className="t">
-              <thead><tr><th>Season</th><th>Effect</th><th>Date</th><th className="hide-sm">Override date <Info>Festivals like Onam, Eid and Diwali move every year. Correct the date here if needed.</Info></th><th>Enabled</th></tr></thead>
+              <thead><tr><th>Season</th><th>Effect</th><th>Date</th><th className="hide-sm">Override date <Info>Festivals like Onam, Eid and Diwali move every year. Correct the date here if needed. Christmas, New Year, Republic Day, Valentine's Day, Independence Day and Kerala Piravi are always on the same date.</Info></th><th>Enabled</th><th>Greetings <Info>Festival mails go out automatically at 12:05 AM on the festival day: a personal wish for each staff member, then one festive message for players who completed a booking in the last 2 months. The count shows who would get them right now; anyone already greeted this year is skipped.</Info></th></tr></thead>
               <tbody>{s.seasons.map((x) => {
                 const cal = s.calendar.find((c) => c.key === x.key);
                 return (
                   <tr key={x.key}>
                     <td><b>{x.name}</b><div className="hint" style={{ maxWidth: 280 }}>{x.greeting}</div></td>
                     <td><span className="pill ice">{x.effect}</span></td>
-                    <td className="hint">{cal ? `${fmtDate(cal.date)} (from ${fmtDate(cal.starts)})` : x.key === "annual_function" ? "Set below" : "—"}</td>
-                    <td className="hide-sm"><input type="date" className="input" style={{ height: 34, width: 160 }} defaultValue={s.season_dates[x.key] || ""} onBlur={(e) => e.target.value !== (s.season_dates[x.key] || "") && save({ season_dates: { ...s.season_dates, [x.key]: e.target.value } })} /></td>
+                    <td className="hint">
+                      {cal ? `${fmtDate(cal.date)} (from ${fmtDate(cal.starts)})` : x.key === "annual_function" ? "Set below" : "—"}
+                      <DateCheck check={cal && s.festival_check?.results?.[cal.date.slice(0, 4)]?.[x.key]} busy={busy}
+                        onUse={(d) => save({ season_dates: { ...s.season_dates, [x.key]: d } })} />
+                    </td>
+                    <td className="hide-sm">{x.fixed
+                      ? <span className="pill">Fixed date</span>
+                      : x.key === "annual_function" ? <span className="hint">Set below</span>
+                      : <DateOverride cal={cal} value={cal?.source === "override" ? s.season_dates[x.key] : ""} name={x.name} busy={busy}
+                          onSave={(v) => save({ season_dates: { ...s.season_dates, [x.key]: v } })} />}</td>
                     <td><input type="checkbox" style={{ width: 18, height: 18, accentColor: "var(--mint)" }} checked={!s.disabled_seasons.includes(x.key)} onChange={() => toggleSeason(x.key)} aria-label={`Enable ${x.name}`} /></td>
+                    <td><GreetingSend season={x} count={greetCounts?.[x.key]} loading={!greetCounts} onSent={loadGreetCounts} /></td>
                   </tr>
                 );
               })}</tbody>
@@ -744,30 +773,105 @@ export function AdminSettings() {
   );
 }
 
-/** Super admin: festival greetings go out automatically on the festival day — preview or send them by hand here. */
-function FestivalGreetings({ seasons = [], current }) {
-  const toast = useToast();
-  const [key, setKey] = useState(current?.key || seasons[0]?.key || "");
-  const [res, setRes] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const run = async (dry) => {
-    if (!dry && !confirm("Send the festival greetings now? Staff get a personal wish; players who completed a booking in the last 2 months get the festival offer mail. Nobody is mailed twice.")) return;
-    setBusy(true);
-    try { const r = await api.post("/admin/season-greetings", { season: key, dry_run: dry }); setRes(r.data); if (!dry) toast.ok(`Sent: ${r.data.staff} staff, ${r.data.customers} players`); }
-    catch (e) { toast.error(e.message); } finally { setBusy(false); }
-  };
+/** Override date for a moving festival. Always shows the date in use (the override, else the automatic date);
+ *  changing it saves an override (±20 days of the automatic date), setting it back to the automatic date clears it. */
+function DateOverride({ cal, value, name, busy, onSave }) {
+  if (!cal) return <span className="hint">—</span>;
+  const shown = value || cal.date;
   return (
-    <Panel title={<><Mail size={16} /> Festival greetings</>} info="Sent automatically at 12:05 AM on the festival day: a different wish and quote for each staff member (some in Malayalam), then one festive message for players who completed a booking in the last 2 months. Already-greeted people are skipped.">
-      <div className="row wrap" style={{ gap: 10, alignItems: "flex-end" }}>
-        <Field label="Festival">
-          <Select style={{ width: 240 }} value={key} onChange={(e) => { setKey(e.target.value); setRes(null); }}>
-            {seasons.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
-          </Select>
-        </Field>
-        <Button className="ghost" loading={busy} onClick={() => run(true)}>Preview count</Button>
-        <Button className="primary" loading={busy} onClick={() => run(false)}>Send now</Button>
-      </div>
-      {res && <p className="hint" style={{ marginTop: 10 }}>{res.dry_run ? "Would send" : "Sent"}: <b>{res.staff}</b> staff · <b>{res.customers}</b> players{res.skipped ? ` · ${res.skipped} already greeted` : ""}.</p>}
-    </Panel>
+    <div className="row" style={{ gap: 6 }}>
+      <input key={shown} type="date" className="input" style={{ height: 34, width: 160 }} defaultValue={shown}
+        min={cal.min || undefined} max={cal.max || undefined} aria-label={`Override date for ${name}`}
+        title={cal.auto_date ? `Automatic date: ${fmtDate(cal.auto_date)}` : undefined}
+        onBlur={(e) => { const v = e.target.value; if (v && v !== shown) onSave(v === cal.auto_date ? "" : v); }} />
+      {value && <button type="button" className="btn sm ghost" disabled={busy} onClick={() => onSave("")}
+        aria-label={`Use the automatic date for ${name}`} title={cal.auto_date ? `Back to ${fmtDate(cal.auto_date)}` : "Use the automatic date"}><XCircle size={14} /></button>}
+    </div>
+  );
+}
+
+/** Per-festival result of the last Calendarific check (only shown once a check has run). */
+function DateCheck({ check, busy, onUse }) {
+  if (!check?.api) return null;
+  if (check.match) return <div><span className="pill success" style={{ marginTop: 4 }}><CheckCircle2 size={12} /> Matches Calendarific</span></div>;
+  return (
+    <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+      <span className="pill warn"><AlertTriangle size={12} /> Calendarific says {fmtDate(check.api)}</span>
+      <button type="button" className="btn sm" disabled={busy} onClick={() => onUse(check.api)}>Use this date</button>
+    </div>
+  );
+}
+
+/** Twice a year (1 Jan, 1 Jun) the server checks the festival dates against Calendarific; run it by hand here. */
+function FestivalApiCheck({ s, onDone }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const fc = s.festival_check || {};
+  const diffs = Object.values(fc.results || {}).flatMap((r) => Object.values(r)).filter((r) => r.api && !r.match).length;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post("/admin/season-dates/verify");
+      onDone(r.data);
+      if (r.data.error) toast.error(r.data.error);
+      else toast.ok("Festival dates checked with Calendarific.");
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  if (!s.festival_api_configured) return null; // the check is optional: nothing to show until the key is set
+  return (
+    <div className="row wrap between" style={{ gap: 10 }}>
+      <span className="hint">
+        {fc.checked_at ? <>Checked with Calendarific {timeAgo(fc.checked_at)}{fc.error ? "" : diffs ? ` · ${diffs} date${diffs === 1 ? "" : "s"} differ` : " · all dates match"}. Next automatic check on 1 Jan / 1 Jun.</>
+          : "Not checked with Calendarific yet. It runs automatically on 1 Jan and 1 Jun."}
+        {fc.error && <span className="err" style={{ display: "block" }}>{fc.error}</span>}
+      </span>
+      <Button className="sm" loading={busy} onClick={run}><RefreshCcw size={14} /> Check now</Button>
+    </div>
+  );
+}
+
+/** Super admin: who would get each festival's greetings right now (one request for every season). */
+function useGreetingCounts(on) {
+  const [counts, setCounts] = useState(null);
+  const load = useCallback(() => api.get("/admin/season-greetings/counts").then((r) => setCounts(r.data)).catch(() => setCounts({})), []);
+  useEffect(() => { if (on) load(); }, [on, load]);
+  return [counts, load];
+}
+
+/** Season mode row: greeting count (shown by default) + force send. They also go out automatically on the festival day. */
+function GreetingSend({ season, count, loading, onSent }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post("/admin/season-greetings", { season: season.key, dry_run: false });
+      toast.ok(`Sent: ${r.data.staff} staff, ${r.data.customers} players`);
+      setAsking(false);
+      onSent();
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  const nobody = count && !count.staff && !count.customers;
+  return (
+    <div className="row" style={{ gap: 10, justifyContent: "space-between", minWidth: 210 }}>
+      <span className="hint" style={{ whiteSpace: "nowrap" }}>
+        {loading ? "Counting…" : count ? <><b>{count.staff}</b> staff · <b>{count.customers}</b> players{count.skipped ? <><br />{count.skipped} already greeted</> : null}</> : "—"}
+      </span>
+      <Button className="sm" disabled={busy || loading || !count || nobody} onClick={() => setAsking(true)}
+        title={nobody ? "Everyone has already been greeted for this festival" : `Send ${season.name} greetings now`}><Send size={14} /> Send now</Button>
+      <Modal open={asking} onClose={() => !busy && setAsking(false)} icon={<Mail size={20} />}
+        title={`Force send ${season.name} greetings?`} subtitle="These go out automatically at 12:05 AM on the festival day."
+        footer={<>
+          <Button className="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+          <Button className="primary" loading={busy} onClick={send}>Send now</Button>
+        </>}>
+        <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
+          {count && <>This sends to <b>{count.staff}</b> staff and <b>{count.customers}</b> players. </>}
+          Only use this if the automatic send didn't go out, or you want it sent earlier. It sends real mail right now and can't be undone.
+          Staff get a personal wish; players who completed a booking in the last 2 months get the festival offer mail. Anyone already greeted is skipped, so nobody is mailed twice.
+        </p>
+      </Modal>
+    </div>
   );
 }

@@ -58,3 +58,22 @@ export function makeCallout() {
     },
   };
 }
+
+/** Small rounded caption on the canvas (first-seconds instructions). */
+export function hint(g, W, y, dpr, text) {
+  g.save();
+  g.font = `600 ${13 * dpr}px 'Inter', sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  // wrap onto as many lines as a phone screen needs
+  const maxW = Math.min(W - 32 * dpr, 560 * dpr) - 28 * dpr;
+  const lines = [];
+  for (const word of text.split(" ")) {
+    const cur = lines[lines.length - 1];
+    if (cur !== undefined && g.measureText(`${cur} ${word}`).width <= maxW) lines[lines.length - 1] = `${cur} ${word}`;
+    else lines.push(word);
+  }
+  const lh = 18 * dpr, w = Math.max(...lines.map((l) => g.measureText(l).width)) + 28 * dpr, h = lines.length * lh + 12 * dpr;
+  g.fillStyle = "rgba(0,0,0,.5)"; g.beginPath(); g.roundRect(W / 2 - w / 2, y - h / 2, w, h, 15 * dpr); g.fill();
+  g.fillStyle = "#fff";
+  lines.forEach((l, i) => g.fillText(l, W / 2, y - h / 2 + 6 * dpr + lh * (i + 0.5)));
+  g.restore();
+}

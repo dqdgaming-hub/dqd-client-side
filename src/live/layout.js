@@ -61,19 +61,26 @@ export const ZONE_FILTERS = [
  * the kitchen or behind the counter. A small waypoint map: they wander from point to point, sometimes stop to hang
  * out, and some go out through the entrance (the doors open for them) to the carrom corner and back.
  */
+/** Fixtures outside the kitchen's right wall: a wash basin for customers and a snack/drinks vending machine. */
+export const FIXTURES = {
+  vending: { x: 2.81, z: -3.45 },     // against the kitchen side wall, front facing right (+x, towards the pool table)
+  washBasin: { x: 2.95, z: -5.45 },   // against the back wall in a tiled surround, facing the café (+z)
+};
+
 export const WALK = {
   nodes: {
     p1: [-7.0, -1.7], p2: [-5.2, -1.7], p3: [-3.4, -1.7],          // PS5 zone, in front of the sofas
     a1: [-2.2, -1.6], l1: [-2.15, 0.7],                               // aisle past the PS5 zone, left of the counter
     f1: [-1.9, 3.2], f2: [0.3, 3.45], f3: [2.6, 3.2],                // in front of the counter stools
     r1: [2.8, 0.7],                                                   // right of the counter
+    v1: [3.45, -4.35],                                                // wash basin + vending machine
     q0: [3.7, 0.7], q1: [3.75, -2.45], q2: [3.7, 2.55], q3: [7.4, 2.6], q4: [7.4, -2.6], // round the pool table
     ein: [0, 4.6], door: [0, 5.5], eout: [0, 6.4],                    // entrance (inside, doorway, outside)
     c1: [2.15, 6.3], c2: [5.3, 6.3], c3: [5.3, 8.75], c4: [2.15, 8.75], // carrom corner patio
   },
   edges: [["p1", "p2"], ["p2", "p3"], ["p3", "a1"], ["a1", "l1"], ["l1", "f1"], ["f1", "f2"], ["f2", "f3"], ["f1", "ein"],
-    ["f2", "ein"], ["f3", "ein"], ["f3", "r1"], ["r1", "q0"], ["q0", "q1"], ["q0", "q2"], ["q1", "q4"], ["q2", "q3"], ["q3", "q4"],
+    ["f2", "ein"], ["f3", "ein"], ["f3", "r1"], ["r1", "q0"], ["q0", "q1"], ["q1", "v1"], ["q0", "q2"], ["q1", "q4"], ["q2", "q3"], ["q3", "q4"],
     ["ein", "door"], ["door", "eout"], ["eout", "c1"], ["c1", "c2"], ["c2", "c3"], ["c3", "c4"], ["c4", "c1"]],
-  hangout: ["p1", "p2", "p3", "l1", "f1", "f2", "f3", "q1", "q2", "q3", "q4", "c2", "c3", "c4"],
+  hangout: ["p1", "p2", "p3", "l1", "f1", "f2", "f3", "q1", "q2", "q3", "q4", "v1", "c2", "c3", "c4"],
   door: "door",
 };

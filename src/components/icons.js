@@ -1,14 +1,14 @@
 /** Icons referenced by name (from the API or config). Importing them explicitly keeps the bundle small. */
 import {
-  Archive, Baby, BadgePercent, Blocks, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5,
+  Archive, Baby, BadgePercent, Blocks, Building2, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5, Fish,
   Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, Mail, MailOpen, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
-  Receipt, ScanLine, ShieldX, Smartphone, Spade, Table, Ticket, Trophy, UserPlus, Users, UtensilsCrossed,
+  Receipt, Sailboat, ScanLine, ShieldX, Smartphone, Sparkles, Spade, Table, Ticket, TreePalm, Trophy, UserPlus, Users, UtensilsCrossed, Wind,
 } from "lucide-react";
 
 export const ICONS = {
-  Archive, Baby, BadgePercent, Blocks, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5,
+  Archive, Baby, BadgePercent, Blocks, Building2, CalendarPlus, CalendarSearch, CalendarX, Car, CircleDot, Clapperboard, Clock, Coffee, Coins, Dice5, Fish,
   Gamepad, Gamepad2, Ghost, Glasses, History, Inbox, Joystick, Layers, Mail, MailOpen, MicVocal, Monitor, Orbit, Package, PackagePlus, Plane,
-  Receipt, ScanLine, ShieldX, Smartphone, Spade, Table, Ticket, Trophy, UserPlus, Users, UtensilsCrossed,
+  Receipt, Sailboat, ScanLine, ShieldX, Smartphone, Sparkles, Spade, Table, Ticket, TreePalm, Trophy, UserPlus, Users, UtensilsCrossed, Wind,
 };
 
 /** "dice-5" → "Dice5", "gamepad-2" → "Gamepad2" */

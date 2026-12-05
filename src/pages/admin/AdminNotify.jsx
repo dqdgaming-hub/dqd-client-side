@@ -77,7 +77,9 @@ export function AdminNotify() {
     return () => clearTimeout(t);
   }, [audience, scope, picked.length]);
 
-  const toggleChannel = (c) => setChannels((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
+  // In-app only: the bell shows just a subject and a message, so the link and attachment fields are hidden (and not sent).
+  const inAppOnly = channels.length === 1 && channels[0] === "in_app";
+  const toggleChannel = (c) =>setChannels((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]));
   const setFilter = (k, v) => setFilters((f) => { const n = { ...f }; if (v === "" || v === false) delete n[k]; else n[k] = v; return n; });
   const askSend = () => {
     setErrors({});
@@ -90,10 +92,10 @@ export function AdminNotify() {
       const fd = new FormData();
       fd.append("subject", form.subject);
       fd.append("message", form.message);
-      if (form.link) fd.append("link", form.link);
+      if (form.link && !inAppOnly) fd.append("link", form.link);
       channels.forEach((c) => fd.append("channels", c));
       fd.append("audience", JSON.stringify(audience));
-      if (file) fd.append("attachment", file);
+      if (file && !inAppOnly) fd.append("attachment", file);
       const r = await api.post("/admin/broadcasts", fd);
       toast.ok(`Sent to ${r.data.recipients} player${r.data.recipients === 1 ? "" : "s"}${channels.includes("email") ? " — emails are going out now" : ""}`);
       setConfirmOpen(false);
@@ -123,28 +125,30 @@ export function AdminNotify() {
       <div className="grid notify-grid">
         <Panel title={<><Megaphone size={16} style={{ marginRight: 6 }} /> New message</>} info="Players see in-app messages in the bell on their dashboard. Emails are sent one by one (nobody sees other addresses).">
           <div className="stack" style={{ gap: 14 }}>
+            <Field label="Send as" hint={inAppOnly ? "In-app only: just a subject and a message." : undefined}>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <button type="button" className={`chan ${channels.includes("in_app") ? "on" : ""}`} onClick={() => toggleChannel("in_app")}><BellRing size={16} /> In-app notification</button>
+                <button type="button" className={`chan ${channels.includes("email") ? "on" : ""}`} onClick={() => toggleChannel("email")}><Mail size={16} /> Email</button>
+              </div>
+            </Field>
             <Field label="Subject" required error={errors.subject}>
               <input className="input" maxLength={150} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="e.g. Weekend tournament — register now" />
             </Field>
             <Field label="Message" required error={errors.message} hint={`${form.message.length} / 5000`}>
               <textarea className="textarea" rows={7} maxLength={5000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Write your note. Line breaks are kept." />
             </Field>
-            <Field label="Button link (optional)" hint="Adds an “Open” button, e.g. a page on the website.">
-              <input className="input" type="url" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://…/events" />
-            </Field>
-            <Field label="Attachment (optional)" error={errors.attachment} hint="PDF, Word, Excel, PowerPoint, image, text or ZIP — up to 10 MB.">
-              <div className="row wrap" style={{ gap: 8 }}>
-                <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
-                <button type="button" className="btn" onClick={() => fileRef.current?.click()}><Paperclip size={15} /> {file ? "Change file" : "Attach a document"}</button>
-                {file && <span className="pill">{file.name} · {bytes(file.size)} <button type="button" className="pill-x" onClick={() => setFile(null)} aria-label="Remove attachment"><X size={12} /></button></span>}
-              </div>
-            </Field>
-            <Field label="Send as">
-              <div className="row wrap" style={{ gap: 8 }}>
-                <button type="button" className={`chan ${channels.includes("in_app") ? "on" : ""}`} onClick={() => toggleChannel("in_app")}><BellRing size={16} /> In-app notification</button>
-                <button type="button" className={`chan ${channels.includes("email") ? "on" : ""}`} onClick={() => toggleChannel("email")}><Mail size={16} /> Email</button>
-              </div>
-            </Field>
+            {!inAppOnly && <>
+              <Field label="Button link (optional)" hint="Adds an “Open” button, e.g. a page on the website.">
+                <input className="input" type="url" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://…/events" />
+              </Field>
+              <Field label="Attachment (optional)" error={errors.attachment} hint="PDF, Word, Excel, PowerPoint, image, text or ZIP — up to 10 MB.">
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <input ref={fileRef} type="file" accept={ACCEPT} hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                  <button type="button" className="btn" onClick={() => fileRef.current?.click()}><Paperclip size={15} /> {file ? "Change file" : "Attach a document"}</button>
+                  {file && <span className="pill">{file.name} · {bytes(file.size)} <button type="button" className="pill-x" onClick={() => setFile(null)} aria-label="Remove attachment"><X size={12} /></button></span>}
+                </div>
+              </Field>
+            </>}
           </div>
         </Panel>
 
@@ -225,7 +229,7 @@ export function AdminNotify() {
           <div className="notify-confirm">
             <b>{form.subject || "(no subject)"}</b>
             <p>{form.message.length > 280 ? `${form.message.slice(0, 280)}…` : form.message}</p>
-            {file && <span className="pill"><Paperclip size={12} /> {file.name}</span>}
+            {file && !inAppOnly && <span className="pill"><Paperclip size={12} /> {file.name}</span>}
           </div>
           <div className="row wrap" style={{ gap: 8 }}>
             {channels.includes("in_app") && <span className="pill"><BellRing size={12} /> In-app to {count.toLocaleString("en-IN")}</span>}

@@ -1,7 +1,8 @@
 /* Kerala festival artwork for the season layer. Pure SVG; motion is CSS transforms (cheap) or SMIL for cloth.
    Onam: snake boat race, Mahabali, pookalam · Kerala Piravi: coconut palms + boat · Republic / Independence Day:
    waving flag, Ashoka chakra, tricolour kites · Ramadan / Eid: mosque skyline · Diwali: rockets, sky lanterns, rangoli ·
-   Vishu: nilavilakku · Easter: hatching chick · Christmas: snowman. */
+   Vishu: nilavilakku · Easter: hatching chick · Christmas: snowman · Valentine's Day: hearts, rose bouquet, heart
+   balloons, "Player 2" controllers · Navaratri & Vijayadashami: marigold toran, Vidyarambham rice plate, books. */
 const INK = "#1d2226";
 const SAFFRON = "#FF9933";
 const GREEN = "#138808";
@@ -316,6 +317,122 @@ export function Snowman({ size = 70 }) {
       {[72, 82, 92].map((y) => <circle key={y} cx="40" cy={y} r="2.4" fill={INK} />)}
       <path d="M18 74 L4 62" stroke="#7a5230" strokeWidth="3" strokeLinecap="round" />
       <g className="sa-wave" style={{ transformOrigin: "62px 74px" }}><path d="M62 74 L78 58 M74 62 l4 -2 M72 64 l1 4" stroke="#7a5230" strokeWidth="3" strokeLinecap="round" /></g>
+    </svg>
+  );
+}
+
+/* ───────── Valentine's Day ───────── */
+const ROSE = "#e5484d";
+const BLUSH = "#ff8fab";
+
+/** A plump heart (sprite, emblem, balloons). */
+export function Heart({ size = 30, color = ROSE, shine = true }) {
+  return (
+    <svg viewBox="0 0 40 36" width={size} height={size * 0.9} aria-hidden="true">
+      <path d="M20 34 C6 24 0 17 0 10 C0 4 5 0 10.5 0 C14.5 0 18 2.4 20 6 C22 2.4 25.5 0 29.5 0 C35 0 40 4 40 10 C40 17 34 24 20 34Z" fill={color} />
+      {shine && <ellipse cx="11" cy="9" rx="4.5" ry="3" fill="#fff" opacity=".45" transform="rotate(-30 11 9)" />}
+    </svg>
+  );
+}
+
+/** Three heart balloons on strings, bobbing (CSS). */
+export function HeartBalloons({ size = 80 }) {
+  const b = [[18, 16, ROSE, 0], [40, 6, BLUSH, 0.4], [60, 18, "#c04bd6", 0.8]];
+  return (
+    <svg viewBox="0 0 80 120" width={size} height={size * 1.5} aria-hidden="true">
+      {b.map(([x, y, c, d]) => (
+        <g key={x} className="sa-bob" style={{ animationDelay: `${d}s`, transformOrigin: `${x}px ${y + 22}px` }}>
+          <path d={`M${x} ${y + 26} Q${x + (x < 40 ? 6 : -6)} ${y + 60} 40 112`} stroke="#d8d8d8" strokeWidth="1.2" fill="none" />
+          <path transform={`translate(${x - 14} ${y})`} d="M14 27 C4 19 0 14 0 8 C0 3 4 0 8 0 C11 0 13 2 14 4.5 C15 2 17 0 20 0 C24 0 28 3 28 8 C28 14 24 19 14 27Z" fill={c} />
+          <ellipse cx={x - 6} cy={y + 7} rx="3" ry="2" fill="#fff" opacity=".45" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** A small rose bouquet tied with a ribbon. */
+export function RoseBouquet({ size = 70 }) {
+  const rose = (x, y, c) => (
+    <g key={`${x}${y}`} transform={`translate(${x} ${y})`}>
+      <circle r="9" fill={c} /><path d="M-5 -1 q5 -7 10 0 q-5 5 -10 0z" fill="#fff" opacity=".22" />
+      <path d="M-4 2 q4 -5 8 0" stroke="#7a1022" strokeWidth="1.2" fill="none" />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 70 100" width={size} height={size * 1.43} aria-hidden="true">
+      {[[22, 40], [35, 38], [48, 40]].map(([x, y]) => <path key={x} d={`M${x} ${y} L35 92`} stroke="#3f8f3a" strokeWidth="2.5" />)}
+      <path d="M14 34 q-8 -6 -2 -14 q6 6 2 14z M56 34 q8 -6 2 -14 q-6 6 -2 14z" fill="#4caf50" />
+      {rose(22, 30, ROSE)}{rose(48, 30, ROSE)}{rose(35, 22, "#c2185b")}{rose(28, 40, BLUSH)}{rose(43, 40, BLUSH)}
+      <path d="M22 62 L35 58 L48 62 L44 74 L35 70 L26 74Z" fill="#f2c14e" />
+      <path d="M35 66 l-10 14 M35 66 l10 14" stroke="#f2c14e" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** "Player 2 has entered the game": two controllers joined by a heart-shaped cord. */
+export function LoveControllers({ size = 110 }) {
+  const pad = (x, c) => (
+    <g transform={`translate(${x} 34)`}>
+      <path d="M0 8 Q0 0 9 0 H31 Q40 0 40 8 L44 22 Q46 30 38 30 Q33 30 30 24 H10 Q7 30 2 30 Q-6 30 -4 22Z" fill={c} />
+      <rect x="7" y="9" width="9" height="3" rx="1" fill="#fff" /><rect x="10" y="6" width="3" height="9" rx="1" fill="#fff" />
+      <circle cx="29" cy="8" r="2.2" fill="#fff" /><circle cx="33" cy="12" r="2.2" fill="#fff" />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 120 70" width={size} height={size * 0.58} aria-hidden="true">
+      <path d="M24 64 C24 40 44 28 60 44 C76 28 96 40 96 64" stroke={ROSE} strokeWidth="2.5" fill="none" strokeDasharray="4 3" />
+      {pad(4, "#29aae4")}{pad(76, BLUSH)}
+      <g className="sa-bob" style={{ transformOrigin: "60px 16px" }}>
+        <path transform="translate(50 4) scale(.5)" d="M20 34 C6 24 0 17 0 10 C0 4 5 0 10.5 0 C14.5 0 18 2.4 20 6 C22 2.4 25.5 0 29.5 0 C35 0 40 4 40 10 C40 17 34 24 20 34Z" fill={ROSE} />
+      </g>
+    </svg>
+  );
+}
+
+/* ───────── Navaratri & Vijayadashami ───────── */
+/** Toran across the top: marigold strings and mango leaves, swaying gently. */
+export function MarigoldToran({ width = 640 }) {
+  const n = Math.max(6, Math.round(width / 70));
+  const step = width / n;
+  return (
+    <svg viewBox={`0 0 ${width} 70`} width={width} height={70} aria-hidden="true">
+      <path d={`M0 6 ${Array.from({ length: n }, (_, i) => `Q${i * step + step / 2} 34 ${(i + 1) * step} 6`).join(" ")}`} stroke="#ff9f1c" strokeWidth="9" fill="none" strokeLinecap="round" strokeDasharray="1 10" />
+      <path d={`M0 6 ${Array.from({ length: n }, (_, i) => `Q${i * step + step / 2} 34 ${(i + 1) * step} 6`).join(" ")}`} stroke="#ffd23f" strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray="1 10" strokeDashoffset="5" />
+      {Array.from({ length: n + 1 }, (_, i) => (
+        <g key={i} className="sa-sway" style={{ transformOrigin: `${i * step}px 8px`, animationDelay: `${(i % 3) * 0.3}s` }}>
+          <path d={`M${i * step} 8 q-6 18 0 34 q6 -16 0 -34z`} fill="#3f9b3a" />
+          <circle cx={i * step} cy="48" r="6" fill={i % 2 ? "#ff9f1c" : "#ffd23f"} />
+          <circle cx={i * step} cy="60" r="4.5" fill={i % 2 ? "#ffd23f" : "#ff9f1c"} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Vidyarambham: a brass plate of rice with ഹരിശ്രീ traced in it. */
+export function RicePlate({ size = 96 }) {
+  return (
+    <svg viewBox="0 0 120 70" width={size} height={size * 0.58} aria-hidden="true">
+      <ellipse cx="60" cy="44" rx="56" ry="22" fill="#b8860b" />
+      <ellipse cx="60" cy="40" rx="52" ry="19" fill="#d4a017" />
+      <ellipse cx="60" cy="40" rx="45" ry="15" fill="#f7f1e1" />
+      {Array.from({ length: 40 }, (_, i) => <ellipse key={i} cx={22 + ((i * 37) % 76)} cy={30 + ((i * 13) % 20)} rx="1.4" ry=".7" fill="#e6dcc3" />)}
+      <text x="60" y="45" textAnchor="middle" fontSize="15" fontWeight="700" fill="#8a5a12" style={{ fontFamily: "'Noto Sans Malayalam', 'Manjari', sans-serif" }}>ഹരിശ്രീ</text>
+      <circle cx="104" cy="26" r="5" fill="#ff9f1c" /><circle cx="16" cy="28" r="4" fill="#ffd23f" />
+    </svg>
+  );
+}
+
+/** A small stack of books with a marigold on top (Pooja Vaypu). */
+export function BookStack({ size = 70 }) {
+  return (
+    <svg viewBox="0 0 70 60" width={size} height={size * 0.86} aria-hidden="true">
+      <rect x="6" y="44" width="58" height="12" rx="2" fill="#1f6f9c" /><rect x="6" y="50" width="58" height="2" fill="#f7f1e1" />
+      <rect x="10" y="32" width="50" height="12" rx="2" fill="#c0392b" /><rect x="10" y="38" width="50" height="2" fill="#f7f1e1" />
+      <rect x="4" y="20" width="54" height="12" rx="2" fill="#2e8b57" /><rect x="4" y="26" width="54" height="2" fill="#f7f1e1" />
+      <circle cx="40" cy="14" r="7" fill="#ff9f1c" /><circle cx="40" cy="14" r="3" fill="#ffd23f" />
+      <path d="M30 18 q-8 -2 -10 -8 q8 0 10 8z" fill="#3f9b3a" />
     </svg>
   );
 }

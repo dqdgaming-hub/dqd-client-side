@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Cake, CalendarCheck, CalendarClock, CalendarDays, Camera, Check, Clock, Coins, Download, Eye, EyeOff, Gamepad2, Gift, KeyRound, Lock, Moon, Phone, PhoneCall, Plus, QrCode, Smile, Sparkles, Sun, Sunrise, Sunset, Ticket, Trophy, UserRound, Users, UtensilsCrossed, X } from "lucide-react";
+import { Cake, CalendarCheck, CalendarClock, CalendarDays, Camera, Check, Clock, Coins, Download, Eye, EyeOff, Gamepad2, Gift, KeyRound, Lock, Mail, Moon, Phone, PhoneCall, Plus, QrCode, Smile, Sparkles, Sun, Sunrise, Sunset, Ticket, Trophy, UserRound, Users, UtensilsCrossed, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import BookingFlow from "../../booking/BookingFlow";
@@ -119,7 +119,8 @@ export function GreetingCard({ user, next }) {
   const offer = bday?.offer;
   const lvl = playerLevel(user.loyalty_points);
   const line = LINES[part][(now.getDate() + now.getHours()) % LINES[part].length];
-  const name = user.first_name || "player";
+  // Full name, so a one-letter first name ("S") never shows on its own.
+  const name = (user.full_name || "").trim() || user.first_name || "Player";
   const fmt = (d) => new Date(d + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   return (
     <motion.section className={`greet topo topo-band ${isBday ? "is-bday" : ""}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
@@ -131,7 +132,7 @@ export function GreetingCard({ user, next }) {
         </motion.div>
         <div className="greet-text">
           <div className="eyebrow"><TimeIcon size={13} style={{ verticalAlign: -2 }} /> {isBday ? "Today is your day" : GREET[part]} · {now.toLocaleDateString("en-IN", { weekday: "long" })}</div>
-          <h2 className="greet-title">{isBday ? <>Happy birthday, <span>{name}!</span></> : <>Hey <span>{name}</span></>}</h2>
+          <h2 className="greet-title">{isBday ? <>Happy birthday, <span>{name}!</span></> : <span>{name}</span>}</h2>
           <p className="greet-line">{isBday ? `Level ${bday.turning} unlocked! The whole DQD squad is cheering for you today.` : line}</p>
           <div className="greet-chips">
             <span className="g-chip"><Trophy size={14} /> {lvl.name} · {user.loyalty_points} pts</span>
@@ -243,7 +244,7 @@ export function UserBook() {
   }, [kind, id]);
   if (item === undefined) return <Skeleton h={300} />;
   return (
-    <div className="card" style={{ padding: "6px clamp(14px, 3vw, 28px) 24px", maxWidth: 880 }}>
+    <div className="card" style={{ padding: "6px clamp(14px, 3vw, 28px) 24px" }}>
       <BookingFlow key={`${kind}-${id}`} mode="member" kind={kind} item={item} />
     </div>
   );
@@ -366,6 +367,62 @@ function AvatarPicker({ actions }) {
   );
 }
 
+/** Profile → Security: change the account email. A code goes to the new address; the old one gets a heads-up. */
+function EmailChange({ user, setUser }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ email: "", current_password: "" });
+  const [step, setStep] = useState(null); // { otp_id, sent_to, dev_code? } once the code is sent
+  const [code, setCode] = useState("");
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const google = user.login_provider === "google";
+  const start = async (e) => {
+    e.preventDefault(); setBusy(true); setErrors({});
+    try { const r = await api.post("/auth/me/email", form); setStep(r.data); setCode(r.data.dev_code || ""); }
+    catch (ex) { setErrors(ex.fields || {}); if (!Object.keys(ex.fields || {}).length) toast.error(ex.message); }
+    finally { setBusy(false); }
+  };
+  const verify = async (e) => {
+    e.preventDefault(); setBusy(true); setErrors({});
+    try {
+      setUser((await api.post("/auth/me/email/verify", { otp_id: step.otp_id, code })).data);
+      toast.ok("Email changed. We've let your old address know.");
+      setStep(null); setCode(""); setForm({ email: "", current_password: "" });
+    } catch (ex) { setErrors(ex.fields || {}); if (!Object.keys(ex.fields || {}).length) toast.error(ex.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <form onSubmit={step ? verify : start} className="card pf-card">
+      <div className="pf-card-head"><div><h3>Email address</h3><p className="hint">Currently <b>{user.email || "not set"}</b>. Sign-in codes, tickets and messages go here.</p></div></div>
+      {!step ? (
+        <div className="stack">
+          <Field label="New email" error={errors.email}>
+            <div className="input-wrap"><Mail size={16} /><input className="input" type="email" inputMode="email" autoComplete="email" placeholder="name@gmail.com"
+              value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+          </Field>
+          <Field label="Current password" error={errors.current_password} hint={google ? "Leave empty if you only sign in with Google." : "To confirm it's you."}>
+            <div className="input-wrap"><Lock size={16} /><input className="input" type="password" autoComplete="current-password"
+              value={form.current_password} onChange={(e) => setForm({ ...form, current_password: e.target.value })} /></div>
+          </Field>
+          <Button className="primary" loading={busy} type="submit" disabled={!form.email.trim()}>Send code to new email</Button>
+        </div>
+      ) : (
+        <div className="stack">
+          <p className="hint">We sent a 6-digit code to <b>{step.sent_to}</b>. Enter it to switch your account to the new email.{step.dev_code ? ` (Dev code: ${step.dev_code})` : ""}</p>
+          <Field label="Code" error={errors.code || errors.email}>
+            <div className="input-wrap"><KeyRound size={16} /><input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456"
+              value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
+          </Field>
+          <div className="row wrap" style={{ gap: 10 }}>
+            <Button className="primary" loading={busy} type="submit" disabled={code.length !== 6}><Check size={16} /> Confirm new email</Button>
+            <Button className="ghost" type="button" disabled={busy} onClick={() => { setStep(null); setCode(""); setErrors({}); }}>Use a different email</Button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
 const PROFILE_CHECKS = [
   ["first_name", "Your name"], ["phone", "Mobile number"], ["dob", "Birthday"], ["gender", "Gender"], ["photo", "Profile picture"],
 ];
@@ -472,7 +529,8 @@ export function ProfilePage() {
               </div>
             </form>
           )}
-          {tab === "security" && (
+          {tab === "security" && <div className="stack">
+            <EmailChange user={user} setUser={setUser} />
             <form onSubmit={changePw} className="card pf-card">
               <div className="pf-card-head"><div><h3>Password</h3><p className="hint">{user.login_provider === "google" ? "You signed up with Google. Set a password here to also sign in with email or mobile." : "Use at least 8 characters — longer is stronger."}</p></div></div>
               <div className="stack">
@@ -485,7 +543,7 @@ export function ProfilePage() {
                 <Button className="primary" loading={busy === "w"} type="submit" disabled={!pw.new_password}>Change password</Button>
               </div>
             </form>
-          )}
+          </div>}
         </motion.div>
       </AnimatePresence>
     </div>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSite } from "../lib/context";
 import { Balloon, Bunny, Burst, Confetti, Crescent, Diya, Egg, Flower, Gift, Konna, Lantern, SantaSleigh, SeasonEmblem, SPRITES, Star, Tree } from "./SeasonArt";
-import { Butterfly, Chakra, EasterBasket, HatchingChick, IndianFlag, Kite, Mahabali, MosqueSkyline, Nilavilakku, Palm, Pookalam, Rangoli, Rocket, SkyLantern, SnakeBoat, Snowman, TRI } from "./SeasonScenes";
+import { BookStack, Butterfly, Chakra, EasterBasket, HatchingChick, Heart, HeartBalloons, IndianFlag, Kite, LoveControllers, Mahabali, MarigoldToran, MosqueSkyline, Nilavilakku, Palm, Pookalam, Rangoli, RicePlate, Rocket, RoseBouquet, SkyLantern, SnakeBoat, Snowman, TRI } from "./SeasonScenes";
 
 /**
  * fall / rise  sprites drifting down or floating up
@@ -24,6 +24,8 @@ const ART = {
   onam: { fall: ["flower"], parade: "boat", tint: "#f8c98a" },
   diwali: { rise: ["skylantern", "ember"], parade: "rockets", tint: "#f8c477" },
   kerala_piravi: { fall: ["flower"], parade: "boat", tint: "#7fd08a" },
+  vijayadashami: { fall: ["marigold"], rise: ["ember"], parade: "bursts", tint: "#ffb347" },
+  valentines_day: { fall: ["heart", "petal"], parade: "hearts", tint: "#ff8fab" },
   annual_function: { rise: ["balloon"], fall: ["confetti"], parade: "bursts", tint: "#a9dcf2" },
 };
 
@@ -33,6 +35,9 @@ const SP = {
   tri: (s, i) => <Confetti size={s * 0.7} color={TRI[i % 3]} />,
   skylantern: (s) => <SkyLantern size={s * 1.1} />,
   chakra: (s) => <Chakra size={s} />,
+  heart: (s, i) => <Heart size={s * 0.8} color={["#e5484d", "#ff8fab", "#c2185b", "#ffb3c6"][i % 4]} />,
+  petal: (s, i) => <svg viewBox="0 0 10 14" width={s * 0.45} height={s * 0.6} aria-hidden="true"><path d="M5 0 C10 4 9 11 5 14 C1 11 0 4 5 0Z" fill={i % 2 ? "#e5484d" : "#ff8fab"} /></svg>,
+  marigold: (s, i) => <Flower size={s * 0.8} petal={i % 2 ? "#ff9f1c" : "#ffd23f"} center={i % 2 ? "#ffd23f" : "#ff9f1c"} />,
   butterfly: (s, i) => <Butterfly size={s * 1.1} color={["#ffb3d9", "#c8ffb3", "#fff0a6", "#d9c2ff"][i % 4]} accent={["#b3e5ff", "#ffd1a6", "#ffb3d9", "#b3e5ff"][i % 4]} />,
 };
 const SAFFRON_KITE = "#FF9933";
@@ -43,6 +48,8 @@ export function Emblem({ season, size = 48 }) {
   switch (season) {
     case "republic_day": case "independence_day": return <Chakra size={size} />;
     case "ramadan": return <Crescent size={size} />;
+    case "vijayadashami": return <RicePlate size={size * 1.1} />;
+    case "valentines_day": return <Heart size={size * 0.85} />;
     case "kerala_piravi": return <Palm size={size * 0.7} />;
     case "onam": return <Pookalam size={size} />;
     case "vishu": return <Nilavilakku size={size * 0.65} />;
@@ -104,6 +111,20 @@ function Parade({ kind, every }) {
           <motion.div key={`${run}-${k}`} className="season-sprite" style={{ left: `${rnd(8, 82)}%`, top: `${rnd(6, 38)}%` }}
             initial={{ scale: 0.1, opacity: 0 }} animate={{ scale: [0.1, 1.1, 1.2], opacity: [0, 1, 0] }} transition={{ duration: 1.9, delay: k * 0.55, ease: "easeOut" }}>
             <Burst size={rnd(90, 150)} color={["#8ad1f0", "#86e0c6", "#ff9ecf"][k]} />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    );
+  }
+  if (kind === "hearts") {
+    // a few big hearts pop in, beat twice and float away upwards
+    return (
+      <AnimatePresence>
+        {[0, 1, 2].map((k) => (
+          <motion.div key={`${run}-${k}`} className="season-sprite" style={{ left: `${rnd(8, 84)}%`, top: `${rnd(14, 50)}%` }}
+            initial={{ scale: 0.2, opacity: 0, y: 0 }} animate={{ scale: [0.2, 1.1, 0.95, 1.15, 1], opacity: [0, 1, 1, 1, 0], y: [0, 0, -10, -30, -120] }}
+            transition={{ duration: 3.2, delay: k * 0.7, times: [0, 0.18, 0.32, 0.46, 1], ease: "easeOut" }}>
+            <Heart size={rnd(54, 84)} color={["#e5484d", "#ff8fab", "#c2185b"][k]} />
           </motion.div>
         ))}
       </AnimatePresence>
@@ -232,6 +253,16 @@ function Decor({ season }) {
     case "eid_ul_fitr":
     case "eid_al_adha":
       return <>{top(<><Lantern size={34} /><Lantern size={42} /><Lantern size={30} /></>)}<div className="season-sprite season-corner" style={{ top: 140, right: "4vw" }}><Crescent size={64} /></div>{corner("left", <Star size={30} />)}</>;
+    case "vijayadashami":
+      return (
+        <>
+          <div className="season-sprite season-corner" style={{ top: 58, left: 0, right: 0, display: "flex", justifyContent: "center" }}><MarigoldToran width={Math.min(1100, window.innerWidth)} /></div>
+          {corner("left", <><Nilavilakku size={58} /><RicePlate size={110} /></>)}
+          {corner("right", <BookStack size={78} />, 1)}
+        </>
+      );
+    case "valentines_day":
+      return <>{corner("left", <><RoseBouquet size={64} /><LoveControllers size={120} /></>)}{corner("right", <HeartBalloons size={78} />, 1)}</>;
     case "diwali":
       return <>{corner("left", <><Diya size={44} /><Rangoli size={86} /></>)}{corner("right", <><Diya size={38} /><Diya size={44} /></>, 1)}</>;
     default:
@@ -306,29 +337,60 @@ export default function SeasonLayer() {
   );
 }
 
-/** Festive strip at the top of dashboards (players get a warm one, staff a compact one). */
+/** Shown once per festival per device: the first dashboard visit marks it seen; after that it stays hidden. */
+function useSeenOnce(season) {
+  const storeKey = season?.key ? `dqd-season-banner-${season.key}-${season.date || "manual"}` : null;
+  const [seen] = useState(() => { try { return !!storeKey && localStorage.getItem(storeKey) === "1"; } catch { return false; } });
+  useEffect(() => { if (storeKey) try { localStorage.setItem(storeKey, "1"); } catch { /* private mode */ } }, [storeKey]);
+  return seen;
+}
+
+/** Festive effects on/off — lives in the avatar menu (DashShell). Renders nothing when no season is live. */
+export function SeasonEffectsToggle() {
+  const { season } = useSite() || {};
+  const [hidden, hide, show] = useHidden(season?.key);
+  if (!ART[season?.key]) return null;
+  return (
+    <>
+      <div className="pmenu-label">Festive effects · {season.name}</div>
+      <div className="pmenu-theme" role="radiogroup" aria-label={`${season.name} effects`}>
+        <button type="button" role="radio" aria-checked={!hidden} className={!hidden ? "on" : ""} onClick={show}><Sparkles size={15} /> On</button>
+        <button type="button" role="radio" aria-checked={hidden} className={hidden ? "on" : ""} onClick={hide}><X size={15} /> Off</button>
+      </div>
+    </>
+  );
+}
+
+/** Festive strip at the top of dashboards (players get a warm one, staff a compact one). Shown once per festival;
+ *  effects are switched on/off from the avatar menu afterwards. */
 export function SeasonBanner({ audience = "user" }) {
   const { season } = useSite() || {};
   const art = ART[season?.key];
-  const [hidden, hide, show] = useHidden(season?.key);
   const greet = useGreetReady(season);
-  if (!art) return null;
+  const seen = useSeenOnce(art ? season : null);
+  const [open, setOpen] = useState(true);
+  if (!art || seen) return null;
   const compact = audience === "admin";
   return (
-    <motion.div className="season-banner" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-      style={{ marginBottom: 14, padding: compact ? "8px 12px" : undefined, background: `linear-gradient(120deg, ${art.tint}22, var(--mint-soft))` }}>
-      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 2.2, repeat: Infinity }} style={{ flex: "0 0 auto", display: "grid" }}>
-        <Emblem season={season.key} size={compact ? 26 : 40} />
-      </motion.div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <b style={{ fontSize: compact ? 13.5 : 15 }}>{season.name}{compact ? " season is live" : ""}</b>
-        {!compact && <div className="hint">{greet ? season.greeting : `${season.name}'s Eve — the countdown is on`}{greet && season.days_left > 0 ? ` · ${season.days_left} days to go` : ""}</div>}
-        {compact && <span className="hint"> · the website is showing {season.name} effects{season.mode === "manual" ? " (forced in Settings)" : ""}</span>}
-      </div>
-      {!compact && season.key === "christmas" && <div className="hide-sm" style={{ width: 180, overflow: "hidden" }}><SantaSleigh width={180} /></div>}
-      {!compact && season.key === "onam" && <div className="hide-sm" style={{ width: 200, overflow: "hidden" }}><SnakeBoat width={200} /></div>}
-      {!compact && (season.key === "republic_day" || season.key === "independence_day") && <div className="hide-sm" style={{ height: 48, overflow: "hidden" }}><IndianFlag size={40} /></div>}
-      <button className="btn sm ghost" onClick={hidden ? show : hide} title={hidden ? "Show festive effects" : "Hide festive effects"}>{hidden ? "Show effects" : "Hide effects"}</button>
-    </motion.div>
+    <AnimatePresence>
+      {open && (
+        <motion.div className="season-banner" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
+          style={{ marginBottom: 14, padding: compact ? "8px 12px" : undefined, background: `linear-gradient(120deg, ${art.tint}22, var(--mint-soft))`, overflow: "hidden" }}>
+          <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 2.2, repeat: Infinity }} style={{ flex: "0 0 auto", display: "grid" }}>
+            <Emblem season={season.key} size={compact ? 26 : 40} />
+          </motion.div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ fontSize: compact ? 13.5 : 15 }}>{season.name}{compact ? " season is live" : ""}</b>
+            {!compact && <div className="hint">{greet ? season.greeting : `${season.name}'s Eve — the countdown is on`}{greet && season.days_left > 0 ? ` · ${season.days_left} days to go` : ""}</div>}
+            {compact && <span className="hint"> · the website is showing {season.name} effects{season.mode === "manual" ? " (forced in Settings)" : ""}</span>}
+            <div className="hint" style={{ fontSize: 12, marginTop: 2 }}>Turn the effects on or off any time from your profile menu (top right).</div>
+          </div>
+          {!compact && season.key === "christmas" && <div className="hide-sm" style={{ width: 180, overflow: "hidden" }}><SantaSleigh width={180} /></div>}
+          {!compact && season.key === "onam" && <div className="hide-sm" style={{ width: 200, overflow: "hidden" }}><SnakeBoat width={200} /></div>}
+          {!compact && (season.key === "republic_day" || season.key === "independence_day") && <div className="hide-sm" style={{ height: 48, overflow: "hidden" }}><IndianFlag size={40} /></div>}
+          <button type="button" className="btn icon sm ghost" onClick={() => setOpen(false)} aria-label="Close" title="Close"><X size={16} /></button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

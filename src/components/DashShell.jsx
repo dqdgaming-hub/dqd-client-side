@@ -6,7 +6,7 @@ import { api, download } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import { CONTACT, whatsappLink } from "../lib/constants";
 import { useAuth, useTheme } from "../lib/context";
-import { SeasonBanner } from "./Season";
+import { SeasonBanner, SeasonEffectsToggle } from "./Season";
 import { Avatar, Logo, Modal } from "./ui";
 
 const isActive = (item, path) => (item.end ? path === item.to : path === item.to || path.startsWith(item.to + "/"));
@@ -99,9 +99,16 @@ function PlayerBell() {
     document.addEventListener("pointerdown", off);
     return () => document.removeEventListener("pointerdown", off);
   }, [open]);
+  const [full, setFull] = useState(null); // a long message opened in its own window
   const read = async (id) => { await api.post("/me/notifications/read", id ? { id } : {}, { silent: true }).catch(() => {}); load(); };
   const items = data?.results || [];
   const unread = data?.unread || 0;
+  // More than fits in the two-line preview: open it in a window instead of squeezing it into the menu.
+  const isLong = (n) => (n.body || "").length > 110 || (n.body || "").split("\n").length > 2;
+  const openNote = (n) => {
+    if (!n.read) read(n.id);
+    if (isLong(n)) { setFull(n); setOpen(false); } else setExpanded(expanded === n.id ? null : n.id);
+  };
   return (
     <div className="bell" ref={ref}>
       <button className="btn icon theme-toggle" onClick={() => setOpen((o) => !o)} aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`} aria-expanded={open}>
@@ -114,9 +121,11 @@ function PlayerBell() {
             <div className="notes-list">
               {items.map((n) => (
                 <div key={n.id} className={`note-row ${n.read ? "" : "unread"}`}>
-                  <button type="button" className="note-main" onClick={() => { setExpanded(expanded === n.id ? null : n.id); if (!n.read) read(n.id); }} aria-expanded={expanded === n.id}>
+                  <button type="button" className="note-main" onClick={() => openNote(n)} aria-expanded={isLong(n) ? undefined : expanded === n.id}
+                    aria-haspopup={isLong(n) ? "dialog" : undefined}>
                     <span className="note-ic"><BellRing size={15} /></span>
-                    <span className="note-text"><b>{n.title}</b><small className={expanded === n.id ? "open" : ""}>{n.body}</small><em>{timeAgo(n.created_at)}</em></span>
+                    <span className="note-text"><b>{n.title}</b><small className={expanded === n.id ? "open" : ""}>{n.body}</small>
+                      <em>{timeAgo(n.created_at)}{isLong(n) && <span className="note-more"> · Read more <ChevronRight size={11} /></span>}</em></span>
                   </button>
                   {(n.attachment || n.link) && expanded === n.id && (
                     <div className="note-actions">
@@ -131,6 +140,13 @@ function PlayerBell() {
           </motion.div>
         )}
       </AnimatePresence>
+      <Modal open={!!full} onClose={() => setFull(null)} icon={<BellRing size={18} />} title={full?.title} subtitle={full ? timeAgo(full.created_at) : ""}
+        footer={full && (full.attachment || full.link) ? <>
+          {full.attachment && <button className="btn" onClick={() => download(`/me/notifications/${full.id}/attachment`, full.attachment.name)}><Paperclip size={14} /> {full.attachment.name}</button>}
+          {full.link && <a className="btn primary" href={full.link}>Open</a>}
+        </> : null}>
+        <p className="note-full">{full?.body}</p>
+      </Modal>
     </div>
   );
 }
@@ -233,6 +249,7 @@ function ProfileMenu({ user, profileTo, onSignOut, levelText }) {
               <button type="button" role="radio" aria-checked={theme === "dark"} className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}><Moon size={15} /> Dark</button>
               <button type="button" role="radio" aria-checked={theme === "light"} className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><Sun size={15} /> Light</button>
             </div>
+            <SeasonEffectsToggle />
             <div className="pmenu-list">
               <Link role="menuitem" to={profileTo}><UserRoundPen size={17} /> Edit profile<ChevronRight size={15} /></Link>
               <Link role="menuitem" to="/"><Home size={17} /> Website home<ChevronRight size={15} /></Link>

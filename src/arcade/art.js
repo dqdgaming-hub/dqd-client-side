@@ -151,55 +151,6 @@ export function drawBowler(g, x, y, s, t, armAngle) {
   g.restore();
 }
 
-/** Goalkeeper, front view. dive: -1..1 (left/right), 0 = ready. */
-export function drawKeeper(g, x, y, s, dive = 0, t = 0) {
-  g.save();
-  g.translate(x + dive * s * 1.2, y - Math.abs(dive) * s * 0.35);
-  g.rotate(dive * 1.1);
-  const kit = "#ffd60a", dark = "#1b1b1b";
-  g.fillStyle = "rgba(0,0,0,.2)"; g.beginPath(); g.ellipse(0, s * 0.05, s * 0.5, s * 0.1, 0, 0, 7); g.fill();
-  // legs + socks
-  for (const sx of [-1, 1]) {
-    g.fillStyle = "#c98d63"; rr(g, sx * s * 0.14 - s * 0.07, -s * 0.62, s * 0.14, s * 0.3, s * 0.05); g.fill();
-    g.fillStyle = kit; rr(g, sx * s * 0.14 - s * 0.08, -s * 0.36, s * 0.16, s * 0.32, s * 0.05); g.fill();
-    g.fillStyle = dark; rr(g, sx * s * 0.14 - s * 0.1, -s * 0.06, s * 0.2, s * 0.08, s * 0.04); g.fill();
-  }
-  g.fillStyle = dark; rr(g, -s * 0.26, -s * 0.78, s * 0.52, s * 0.24, s * 0.06); g.fill(); // shorts
-  g.fillStyle = kit; rr(g, -s * 0.3, -s * 1.34, s * 0.6, s * 0.62, s * 0.14); g.fill(); // jersey
-  g.fillStyle = dark; g.font = `800 ${s * 0.26}px 'Barlow Condensed', sans-serif`; g.textAlign = "center"; g.fillText("1", 0, -s * 0.94); g.textAlign = "left";
-  // arms up with big gloves (sway a little while ready)
-  const sway = dive ? 0 : Math.sin(t * 4) * 0.12;
-  for (const sx of [-1, 1]) {
-    const ex = sx * s * (0.62 + Math.abs(dive) * 0.2), ey = -s * (1.62 + sway * sx);
-    g.strokeStyle = kit; g.lineWidth = s * 0.13; g.lineCap = "round";
-    g.beginPath(); g.moveTo(sx * s * 0.26, -s * 1.24); g.lineTo(ex, ey); g.stroke();
-    g.fillStyle = "#f4f4f4"; g.beginPath(); g.ellipse(ex, ey - s * 0.04, s * 0.13, s * 0.15, 0, 0, 7); g.fill();
-    g.strokeStyle = "#2a9d8f"; g.lineWidth = s * 0.03; g.beginPath(); g.moveTo(ex - s * 0.1, ey + s * 0.06); g.lineTo(ex + s * 0.1, ey + s * 0.06); g.stroke();
-  }
-  g.lineCap = "butt";
-  // head
-  g.fillStyle = "#c98d63"; g.beginPath(); g.arc(0, -s * 1.52, s * 0.17, 0, 7); g.fill();
-  g.fillStyle = "#2b1d14"; g.beginPath(); g.arc(0, -s * 1.58, s * 0.17, Math.PI * 1.05, Math.PI * 1.95); g.fill();
-  g.restore();
-}
-
-/** Classic football: white ball with black pentagons, rotating. */
-export function drawBall(g, x, y, r, spin = 0) {
-  g.save();
-  g.translate(x, y);
-  g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(r * 0.15, r * 0.9, r * 0.8, r * 0.25, 0, 0, 7); g.fill();
-  const grd = g.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
-  grd.addColorStop(0, "#ffffff"); grd.addColorStop(1, "#cfd4da");
-  g.fillStyle = grd; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-  g.rotate(spin);
-  g.fillStyle = "#1b1b1b";
-  const pent = (cx, cy, pr) => { g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5; g.lineTo(cx + Math.cos(a) * pr, cy + Math.sin(a) * pr); } g.closePath(); g.fill(); };
-  pent(0, 0, r * 0.32);
-  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5; pent(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82, r * 0.22); }
-  g.restore();
-  g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
-}
-
 /** Stadium crowd band: rows of little heads in team colours. */
 export function drawCrowd(g, x, y, w, h, t, seed = 1) {
   const cols = ["#e63946", "#f1faee", "#a8dadc", "#457b9d", "#ffd60a", "#2a9d8f", "#f4a261"];
