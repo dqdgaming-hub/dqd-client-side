@@ -8,6 +8,7 @@ import SiteStats from "../../components/SiteStats";
 import { HeroCarousel, MenuBoard } from "../../components/Showcase";
 import { iconFor } from "../../components/icons";
 import { Burger, MobileMenu, ThemeToggle } from "../../components/Layout";
+import { NewYearStrip } from "../../components/NewYear";
 import { Avatar, ItemArt, Logo, LucideIcon, Reveal, SectionHead, Skeleton } from "../../components/ui";
 import { api } from "../../lib/api";
 import { BOOKING_MAX_PLAYERS, CONTACT, HOURS, MEMBER_PERKS, THEATRE, whatsappLink } from "../../lib/constants";
@@ -307,6 +308,7 @@ function Hero({ data, onGuestBook }) {
   return (
     <section className="home-hero topo topo-hero" aria-labelledby="hero-title">
       <motion.div className="container home-hero-inner" initial="hidden" animate="show">
+        <NewYearStrip className="ny-strip-hero" />
         <motion.div className="hero-kicker" variants={heroFade} custom={-2}>
           <OpenPill site={site} />
           {liveHH && <span className="pill ice"><Sparkles size={12} /> {liveHH.discount_percent}% off right now</span>}
@@ -566,6 +568,7 @@ function MobileHome({ data, booker }) {
 
       <section className="m-hero topo topo-hero" aria-labelledby="m-hero-title">
         <motion.div initial="hidden" animate="show">
+          <NewYearStrip className="ny-strip-m" />
           <motion.div className="hint" variants={heroFade} custom={-4}>{greet}{user ? `, ${user.first_name || "player"}` : ""}</motion.div>
           <h1 id="m-hero-title">
             <span className="hero-title-line" style={{ display: "block", overflow: "hidden" }}><motion.span style={{ display: "inline-block" }} variants={heroLine} custom={0}>Ready to</motion.span></span>

@@ -10,6 +10,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import DashShell from "./components/DashShell";
 import PublicLayout, { Ambient } from "./components/Layout";
 import SeasonLayer from "./components/Season";
+import { NewYearTakeover } from "./components/NewYear";
 import { BrandLoader, TopProgress } from "./components/Loader";
 import { useAuth, useSite } from "./lib/context";
 import { ForgotPage, LoginPage, SignupPage } from "./pages/public/Auth";
@@ -211,6 +212,7 @@ export default function App() {
       <TopProgress />
       <EmailQuotaAlert />
       <SeasonLayer />
+      <NewYearTakeover />
       <CookieBanner />
       {/* Always mounted so the route tree never remounts; Google buttons only render once the id has loaded. */}
       <GoogleOAuthProvider clientId={googleId || "not-configured"}>{routes}</GoogleOAuthProvider>

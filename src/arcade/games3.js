@@ -11,7 +11,7 @@ const pick = (a) => a[(Math.random() * a.length) | 0];
 const ease = (p) => 1 - (1 - p) * (1 - p);
 
 /** A parallax strip of buildings with lit windows, generated once and scrolled with wrap-around. */
-function skyline(span, S, { minH, maxH, minW, maxW, lit }) {
+export function skyline(span, S, { minH, maxH, minW, maxW, lit }) {
   const out = [];
   for (let x = 0; x < span;) {
     const w = rnd(minW, maxW) * S, h = rnd(minH, maxH) * S;
@@ -228,7 +228,7 @@ export function rooftopRush(g, api) {
   };
 }
 
-function drawRunner(g, x, y, S, phase, air, spin, dead) {
+export function drawRunner(g, x, y, S, phase, air, spin, dead) {
   g.save();
   g.translate(x, y - 24 * S);
   if (spin > 0) g.rotate(-(1 - spin) * Math.PI * 2);

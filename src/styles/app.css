@@ -2387,3 +2387,63 @@ a.g-chip:hover { border-color: var(--primary); }
 
 /* Confirmation pages: long button labels wrap instead of pushing the page sideways */
 .done-actions .btn { white-space: normal; height: auto; min-height: 44px; padding-top: 10px; padding-bottom: 10px; text-align: center; line-height: 1.25; max-width: 100%; }
+
+/* ───────── New Year's Eve (components/NewYear.jsx) ─────────
+   Strip: home page, both themes. Takeover: always a night scene, so it pins dark-scene text colours in either theme.
+   Sits under the cookie bar (z 70) so the consent choice stays reachable. */
+.ny-strip { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-sm); max-width: 640px; }
+.ny-strip-hero { margin-bottom: 22px; }
+.ny-strip-m { margin-bottom: 16px; }
+.ny-strip-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-sm); background: var(--primary-soft); color: var(--primary-ink); }
+.ny-strip-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ny-strip-text b { font-family: var(--display); font-size: 19px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.1; color: var(--text); }
+.ny-strip-count { font-variant-numeric: tabular-nums; color: var(--primary-ink); }
+.ny-strip-text > span { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.ny-strip .btn { flex: none; min-height: 44px; }
+@media (max-width: 520px) {
+  .ny-strip { flex-wrap: wrap; }
+  .ny-strip .btn { width: 100%; justify-content: center; }
+}
+
+.ny { position: fixed; inset: 0; z-index: 65; overflow: hidden; background: #090d24; color: #fff;
+  --text: #fff; --text-2: rgba(255, 255, 255, 0.86); --muted: rgba(255, 255, 255, 0.7); }
+.ny-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ny-shade { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(60% 46% at 50% 44%, rgba(9, 13, 36, 0.55) 0%, transparent 72%), linear-gradient(180deg, rgba(9, 13, 36, 0.55) 0%, transparent 22%); }
+:root[data-theme] .ny .brand-mark .logo-on-dark { opacity: 1; }
+:root[data-theme] .ny .brand-mark .logo-on-light { opacity: 0; }
+.ny-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(14px + env(safe-area-inset-top)) clamp(16px, 4vw, 40px) 14px; }
+.ny-clock { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--r-pill); background: rgba(9, 13, 36, 0.55); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.ny-time { font-family: var(--display); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; text-transform: uppercase; }
+.ny-clock small { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.ny-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 90px 16px 18vh; text-align: center; pointer-events: none; }
+.ny-center > * { pointer-events: auto; }
+.ny-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 14px; border-radius: var(--r-pill); background: rgba(255, 93, 143, 0.18); border: 1px solid rgba(255, 93, 143, 0.4);
+  font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.ny-count { display: flex; align-items: flex-start; gap: clamp(6px, 2vw, 22px); }
+.ny-unit { display: grid; justify-items: center; gap: 6px; }
+.ny-digits { position: relative; overflow: hidden; display: grid; font-family: var(--display); font-weight: 800; line-height: 1; font-size: clamp(64px, 17vw, 210px);
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em; text-shadow: 0 0 28px rgba(41, 170, 228, 0.65), 0 6px 0 rgba(9, 13, 36, 0.6); padding: 0.04em 0.02em; }
+.ny-digits > span { grid-area: 1 / 1; display: block; }
+.ny-colon { font-family: var(--display); font-weight: 800; font-size: clamp(48px, 12vw, 150px); line-height: 1.1; color: #7cf5c8; text-shadow: 0 0 20px rgba(124, 245, 200, 0.6); animation: ny-blink 1s steps(1) infinite; }
+.ny-label { font-size: clamp(11px, 1.6vw, 14px); font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+.ny-until { margin: 0; font-family: var(--display); font-size: clamp(22px, 4vw, 38px); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.ny-until b { color: #ffd60a; text-shadow: 0 0 18px rgba(255, 214, 10, 0.55); }
+.ny-final { display: grid; font-family: var(--display); font-weight: 800; line-height: 0.9; font-size: clamp(180px, 46vw, 460px); font-variant-numeric: tabular-nums; color: #ffd60a; text-shadow: 0 0 60px rgba(255, 214, 10, 0.6), 0 10px 0 rgba(9, 13, 36, 0.6); }
+.ny-final > span { grid-area: 1 / 1; }
+.ny-party { display: grid; justify-items: center; gap: 12px; }
+.ny-hny { margin: 0; font-family: var(--display); font-weight: 800; line-height: 0.92; text-transform: uppercase; font-size: clamp(56px, 12vw, 150px); letter-spacing: -0.01em;
+  text-shadow: 0 0 34px rgba(255, 93, 143, 0.7), 0 6px 0 rgba(9, 13, 36, 0.6); }
+.ny-hny span { display: block; color: #ffd60a; font-size: 1.25em; text-shadow: 0 0 44px rgba(255, 214, 10, 0.7), 0 6px 0 rgba(9, 13, 36, 0.6); }
+.ny-sub { margin: 0; font-size: clamp(15px, 2vw, 18px); color: var(--text-2); max-width: 36ch; }
+.ny-home { margin-top: 10px; min-width: 200px; justify-content: center; }
+.ny-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@keyframes ny-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ny-colon { animation: none; } }
+@media (max-width: 520px) {
+  .ny-top .brand-word { display: none; }
+  .ny-time { font-size: 17px; }
+  .ny-center { padding-bottom: 22vh; gap: 10px; }
+  .ny-kicker { font-size: 11px; }
+}

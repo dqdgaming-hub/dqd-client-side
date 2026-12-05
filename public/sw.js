@@ -2,7 +2,7 @@
  * Pages: network first, falling back to the cached app shell when offline.
  * Built assets (/assets/*, icons, splash): cache first (their names change on every build).
  * The API (/api/*) and anything cross-origin are never cached. */
-const VERSION = "dqd-v1";
+const VERSION = "dqd-v2"; // bump whenever a cached image (logo, icons, splash) changes
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/logo-dark.png", "/logo-light.png"];
 
 self.addEventListener("install", (event) => {

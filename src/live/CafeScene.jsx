@@ -17,6 +17,7 @@ const W = FLOOR.width / 2;
 const D = FLOOR.depth / 2;
 const H = FLOOR.wallHeight;
 const CYAN = "#29AAE4";
+const LOGO_ICE = "#88DFC2"; // logo ice green (docs/DESIGN_SYSTEM.md)
 const SHIRTS = ["#29AAE4", "#f97316", "#a855f7", "#22c55e", "#ef4444", "#eab308", "#ec4899", "#14b8a6"];
 const SKINS = ["#f1c7a5", "#d9a37c", "#a8714d", "#7a4b2f"];
 const HAIR = ["#1f1a17", "#3b2a20", "#5a3b22", "#0d0d0d"];
@@ -48,13 +49,13 @@ function signTexture() {
     ctx.fillRect(0, 0, s, s);
     ctx.font = "900 132px Orbitron, Barlow Condensed, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = CYAN;
-    ctx.shadowColor = CYAN;
+    ctx.fillStyle = LOGO_ICE;
+    ctx.shadowColor = LOGO_ICE;
     ctx.shadowBlur = 28;
     ctx.fillText("DQD", s / 2, s * 0.52);
     ctx.font = "700 46px Orbitron, Barlow Condensed, sans-serif";
     ctx.shadowBlur = 10;
-    ctx.fillStyle = "#e6f6fd";
+    ctx.fillStyle = "#e6fbf4";
     ctx.fillText("GAMING HUB", s / 2, s * 0.74);
   });
 }
