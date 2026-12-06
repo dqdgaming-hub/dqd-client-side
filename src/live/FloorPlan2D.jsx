@@ -1,5 +1,5 @@
 import { FLOOR, STATIONS } from "./layout";
-import { fmtDuration, isService, MAX_GROUP, matchesFilter, sessionSeconds, STATUS, statusLabel } from "./logic";
+import { fmtDuration, isService, MAX_GROUP, matchesFilter, sessionSeconds, STATUS, statusLabel, zoneLabel } from "./logic";
 
 /**
  * Illustrated top-down plan of the café — the 2D view (and the fallback when WebGL isn't available).
@@ -283,8 +283,8 @@ export default function FloorPlan2D({ stations, selected, onSelect, filter = "al
         <line x1={X(-8)} y1={Z(0.4)} x2={X(-2.6)} y2={Z(0.4)} className="pl-partition" />
         <line x1={X(-1.8)} y1={Z(-2.6)} x2={X(2.4)} y2={Z(-2.6)} className="pl-partition glass" />
         <T x={X(-7.75)} y={Z(-0.7)} size={0.26} className="pl-zlabel">PS5 GAMING ZONE</T>
-        <g transform={`translate(${X(-7.68)} ${Z(5.3)}) rotate(-90)`}><T size={0.24} className="pl-zlabel">STREAMING THEATRE</T></g>
-        <T x={X(3.45)} y={Z(-3.85)} size={0.26} className="pl-zlabel">POOL / SNOOKER</T>
+        <g transform={`translate(${X(-7.68)} ${Z(5.3)}) rotate(-90)`}><T size={0.24} className="pl-zlabel">{zoneLabel(stations, "theatre", "Streaming theatre").toUpperCase()}</T></g>
+        <T x={X(3.45)} y={Z(-3.85)} size={0.26} className="pl-zlabel">{zoneLabel(stations, "pool", "Pool / snooker").toUpperCase()}</T>
         <T x={X(-1.65)} y={Z(-2.8)} size={0.22} className="pl-zlabel">KITCHEN</T>
         {["PS5-01", "PS5-02", "PS5-03"].map((c) => by[c] && <Ps5 key={c} s={by[c]} selected={selected === c} {...common} />)}
         {by["STREAM-01"] && <Theatre s={by["STREAM-01"]} selected={selected === "STREAM-01"} {...common} />}

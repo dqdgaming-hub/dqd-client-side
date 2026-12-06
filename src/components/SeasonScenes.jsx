@@ -438,3 +438,186 @@ export function BookStack({ size = 70 }) {
 }
 
 export const TRI = [SAFFRON, "#ffffff", GREEN];
+
+/* ───────── Halloween ─────────
+   Jack-o'-lanterns with flickering candle light, flapping bats, a floating ghost that blinks, a spider bobbing on its
+   thread, a bubbling cauldron, a glowing moon, cobwebs, autumn leaves and candy corn, and a witch on a broom. */
+const PUMPKIN = "#ff7a1a";
+const PUMPKIN_DARK = "#d9570b";
+const CANDLE = "#ffd23f";
+const NIGHT = "#1b1420";
+
+export function JackOLantern({ size = 64, grin = 0 }) {
+  return (
+    <svg viewBox="0 0 80 74" width={size} height={size * 0.925} aria-hidden="true">
+      <defs>
+        <radialGradient id="jol-glow"><stop offset="0" stopColor={CANDLE} stopOpacity=".9" /><stop offset="1" stopColor={PUMPKIN} stopOpacity="0" /></radialGradient>
+      </defs>
+      <path d="M38 14 C37 8 39 3 44 1 L46 4 C42 6 42 10 43 14 Z" fill="#4f7a28" />
+      <path d="M44 6 C50 2 56 4 58 8 C53 7 49 8 45 10 Z" fill="#6aa03a" />
+      <ellipse cx="22" cy="44" rx="18" ry="26" fill={PUMPKIN_DARK} />
+      <ellipse cx="58" cy="44" rx="18" ry="26" fill={PUMPKIN_DARK} />
+      <ellipse cx="40" cy="44" rx="22" ry="29" fill={PUMPKIN} />
+      <path d="M40 16 C33 28 33 60 40 72 M40 16 C47 28 47 60 40 72" stroke={PUMPKIN_DARK} strokeWidth="1.6" fill="none" opacity=".6" />
+      <circle cx="40" cy="46" r="24" fill="url(#jol-glow)" className="sa-flicker-soft" />
+      <g fill={CANDLE} className="sa-candle">
+        <path d="M20 36 L30 36 L25 27 Z" />
+        <path d="M50 36 L60 36 L55 27 Z" />
+        <path d="M37 45 L43 45 L40 40 Z" />
+        {grin
+          ? <path d="M18 52 Q40 70 62 52 Q40 60 18 52 Z" />
+          : <path d="M16 51 L22 55 L26 51 L31 56 L35 52 L40 57 L45 52 L49 56 L54 51 L58 55 L64 51 Q58 66 40 66 Q22 66 16 51 Z" />}
+      </g>
+    </svg>
+  );
+}
+
+export function Bat({ size = 44, color = NIGHT }) {
+  const wing = "M48 22 C40 8 22 6 3 13 C10 18 12 24 10 31 C18 26 25 29 27 36 C33 30 41 30 48 31 Z";
+  return (
+    <svg viewBox="0 0 100 46" width={size} height={size * 0.46} aria-hidden="true">
+      <path className="sa-flap" style={{ transformOrigin: "48px 24px" }} d={wing} fill={color} />
+      <g transform="translate(100 0) scale(-1 1)"><path className="sa-flap" style={{ transformOrigin: "48px 24px" }} d={wing} fill={color} /></g>
+      <path d="M43 14 L45 6 L48 12 L52 12 L55 6 L57 14 Z" fill={color} />
+      <ellipse cx="50" cy="24" rx="8" ry="11" fill={color} />
+      <circle cx="47" cy="19" r="1.6" fill="#ffd23f" /><circle cx="53" cy="19" r="1.6" fill="#ffd23f" />
+    </svg>
+  );
+}
+
+export function Ghost({ size = 56 }) {
+  return (
+    <svg viewBox="0 0 60 78" width={size} height={size * 1.3} aria-hidden="true">
+      <g className="sa-float">
+        <path d="M30 4 C14 4 6 17 6 33 L6 66 Q11 59 16 66 Q21 73 26 66 Q31 59 36 66 Q41 73 46 66 Q51 59 54 66 L54 33 C54 17 46 4 30 4 Z" fill="#f6f3ff" />
+        <path d="M6 40 C1 42 0 48 3 50 C5 47 6 46 8 46 Z M54 40 C59 42 60 48 57 50 C55 47 54 46 52 46 Z" fill="#e9e4fb" />
+        <g className="sa-blink" style={{ transformOrigin: "30px 27px" }}>
+          <ellipse cx="22" cy="27" rx="4" ry="5.5" fill={NIGHT} />
+          <ellipse cx="38" cy="27" rx="4" ry="5.5" fill={NIGHT} />
+        </g>
+        <ellipse cx="30" cy="40" rx="4.5" ry="6" fill={NIGHT} />
+        <circle cx="16" cy="35" r="3" fill="#ffb3c6" opacity=".7" /><circle cx="44" cy="35" r="3" fill="#ffb3c6" opacity=".7" />
+      </g>
+    </svg>
+  );
+}
+
+/** A spider bobbing up and down on its thread (hang it from the top of the screen). */
+export function HangingSpider({ size = 34, drop = 70 }) {
+  return (
+    <svg viewBox={`0 0 40 ${drop + 40}`} width={size} height={(size * (drop + 40)) / 40} aria-hidden="true">
+      <g className="sa-dangle">
+        <line x1="20" y1={-60} x2="20" y2={drop + 6} stroke="#d8d2e8" strokeWidth=".8" />
+        <g transform={`translate(0 ${drop})`}>
+          {[-1, 1].map((sd) => (
+            <g key={sd} stroke={NIGHT} strokeWidth="1.8" fill="none" strokeLinecap="round" className="sa-legs" style={{ transformOrigin: "20px 16px" }}>
+              <path d={`M20 14 Q${20 + sd * 12} 6 ${20 + sd * 17} 12`} />
+              <path d={`M20 16 Q${20 + sd * 13} 12 ${20 + sd * 18} 19`} />
+              <path d={`M20 18 Q${20 + sd * 13} 20 ${20 + sd * 17} 27`} />
+              <path d={`M20 20 Q${20 + sd * 10} 26 ${20 + sd * 13} 32`} />
+            </g>
+          ))}
+          <ellipse cx="20" cy="22" rx="8" ry="9" fill={NIGHT} />
+          <circle cx="20" cy="12" r="5.5" fill={NIGHT} />
+          <circle cx="18" cy="11" r="1.3" fill="#ff5e5e" /><circle cx="22" cy="11" r="1.3" fill="#ff5e5e" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+export function SpiderWeb({ size = 110, flip = false }) {
+  const rays = [0, 18, 36, 54, 72, 90].map((a) => (a * Math.PI) / 180);
+  const pt = (r, a) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+  return (
+    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <g className="sa-web" stroke="currentColor" strokeWidth=".9" fill="none" opacity=".75">
+        {rays.map((a, i) => <path key={i} d={`M0 0 L${pt(100, a)}`} />)}
+        {[22, 42, 62, 82].map((r) => <path key={r} d={rays.slice(1).reduce((d, a, i) => `${d} Q${pt(r * 0.86, (rays[i] + a) / 2)} ${pt(r, a)}`, `M${pt(r, rays[0])}`)} />)}
+      </g>
+    </svg>
+  );
+}
+
+export function Cauldron({ size = 70 }) {
+  return (
+    <svg viewBox="0 0 90 84" width={size} height={size * 0.93} aria-hidden="true">
+      {[24, 38, 52, 64].map((x, i) => (
+        <circle key={x} className="sa-bubble" style={{ animationDelay: `${i * 0.55}s` }} cx={x} cy="26" r={2.5 + (i % 2) * 1.5} fill="#9dff7a" />
+      ))}
+      <g className="sa-flame" style={{ transformOrigin: "45px 82px" }}>
+        <path d="M30 82 C30 74 36 72 36 66 C40 72 44 72 45 64 C48 72 52 72 54 66 C56 72 60 74 60 82 Z" fill="#ff9f2e" />
+        <path d="M38 82 C38 77 42 76 42 72 C45 76 48 76 50 72 C51 77 52 78 52 82 Z" fill="#ffd23f" />
+      </g>
+      <path d="M10 36 Q8 72 45 72 Q82 72 80 36 Z" fill="#2a2433" />
+      <path d="M22 70 L16 80 M68 70 L74 80" stroke="#2a2433" strokeWidth="4" strokeLinecap="round" />
+      <ellipse cx="45" cy="36" rx="38" ry="8" fill="#7cdc5a" />
+      <ellipse cx="45" cy="35" rx="30" ry="5" fill="#a6ff7f" className="sa-flicker-soft" />
+      <rect x="4" y="32" width="82" height="7" rx="3.5" fill="#3a3346" />
+      <path d="M58 6 L50 34" stroke="#8a5a36" strokeWidth="3.5" strokeLinecap="round" className="sa-stir" style={{ transformOrigin: "50px 34px" }} />
+    </svg>
+  );
+}
+
+export function HauntedMoon({ size = 70 }) {
+  return (
+    <svg viewBox="0 0 80 80" width={size} height={size} aria-hidden="true">
+      <defs><radialGradient id="moon-halo"><stop offset=".55" stopColor="#fff3c4" stopOpacity=".5" /><stop offset="1" stopColor="#fff3c4" stopOpacity="0" /></radialGradient></defs>
+      <circle cx="40" cy="40" r="40" fill="url(#moon-halo)" className="sa-flicker-soft" />
+      <circle cx="40" cy="40" r="25" fill="#fff3c4" />
+      <circle cx="32" cy="34" r="5" fill="#f2dfa0" /><circle cx="48" cy="48" r="7" fill="#f2dfa0" /><circle cx="47" cy="30" r="3" fill="#f2dfa0" />
+      <g className="sa-flap-slow"><path d="M50 18 q3-3 6 0 q3-3 6 0 q-3 1-6 4 q-3-3-6-4Z" fill={NIGHT} /></g>
+    </svg>
+  );
+}
+
+/** A witch on her broom with a cat riding behind — the Halloween parade. */
+export function WitchBroom({ width = 200 }) {
+  return (
+    <svg viewBox="0 0 200 110" width={width} height={width * 0.55} aria-hidden="true">
+      <path d="M8 78 L160 64" stroke="#8a5a36" strokeWidth="4" strokeLinecap="round" />
+      <path d="M8 78 L-2 64 L0 74 L-8 72 L-1 80 L-8 86 L2 84 L0 92 Z" fill="#c99a4a" className="sa-sway" style={{ transformOrigin: "8px 78px" }} />
+      <path d="M2 70 L14 66 L16 90 L2 88 Z" fill="#c99a4a" />
+      {/* cat */}
+      <g fill={NIGHT}>
+        <ellipse cx="44" cy="68" rx="11" ry="7" />
+        <circle cx="36" cy="60" r="6" />
+        <path d="M31 57 L32 50 L36 55 Z M37 55 L41 50 L41 57 Z" />
+        <path d="M55 66 C64 60 62 48 56 46" stroke={NIGHT} strokeWidth="3" fill="none" strokeLinecap="round" className="sa-sway" style={{ transformOrigin: "55px 66px" }} />
+      </g>
+      <circle cx="34" cy="59" r="1.2" fill={CANDLE} /><circle cx="38" cy="59" r="1.2" fill={CANDLE} />
+      {/* witch */}
+      <path d="M80 70 C76 52 86 40 100 40 C114 40 122 52 118 68 Z" fill="#3b2a55" />
+      <path d="M86 50 C70 54 58 62 52 74 C66 68 76 66 88 64 Z" fill="#5b3f8a" className="sa-cape" style={{ transformOrigin: "88px 50px" }} />
+      <path d="M104 66 L112 86 L118 84 M100 68 L102 88 L108 88" stroke="#2a1d3a" strokeWidth="5" strokeLinecap="round" fill="none" />
+      <path d="M116 52 L140 62" stroke="#3b2a55" strokeWidth="6" strokeLinecap="round" />
+      <circle cx="141" cy="63" r="3.5" fill="#9bd77a" />
+      <circle cx="104" cy="32" r="10" fill="#9bd77a" />
+      <path d="M112 32 L120 35 L112 36 Z" fill="#9bd77a" />
+      <circle cx="107" cy="30" r="1.4" fill={NIGHT} />
+      <path d="M94 30 C92 38 90 44 86 48 C92 46 96 42 98 36 Z" fill="#ff7a1a" />
+      <path d="M84 24 L124 22 L118 18 L90 20 Z" fill="#2a1d3a" />
+      <path d="M92 21 L114 20 L108 2 Q104 -6 98 4 Z" fill="#2a1d3a" className="sa-hat" style={{ transformOrigin: "103px 21px" }} />
+      <rect x="92" y="17" width="22" height="3.5" fill="#ff7a1a" />
+    </svg>
+  );
+}
+
+export function AutumnLeaf({ size = 26, color = "#e8742c" }) {
+  return (
+    <svg viewBox="0 0 30 34" width={size * 0.8} height={size * 0.9} aria-hidden="true">
+      <path d="M15 2 L18 9 L25 6 L22 13 L29 15 L22 18 L25 25 L17 22 L15 30 L13 22 L5 25 L8 18 L1 15 L8 13 L5 6 L12 9 Z" fill={color} />
+      <path d="M15 8 L15 32" stroke="#7a3d12" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+export function CandyCorn({ size = 20 }) {
+  return (
+    <svg viewBox="0 0 20 24" width={size * 0.7} height={size * 0.84} aria-hidden="true">
+      <path d="M10 1 C12 1 19 20 18 21 Q10 25 2 21 C1 20 8 1 10 1 Z" fill="#fff6e0" />
+      <path d="M5.2 13 Q10 15 14.8 13 L18 21 Q10 25 2 21 Z" fill="#ffd23f" />
+      <path d="M3.5 17.3 Q10 20 16.5 17.3 L18 21 Q10 25 2 21 Z" fill="#ff7a1a" />
+    </svg>
+  );
+}

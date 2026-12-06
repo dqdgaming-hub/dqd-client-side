@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Ban, CheckCircle2, Crown, KeyRound, Lock, Pencil, Plus, Radio, Search, ShieldCheck, ShieldMinus, ShieldPlus, Snowflake, Trash2, Unlock, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, CheckCircle2, Crown, Gauge, KeyRound, Lock, Pencil, Plus, Radio, Search, ShieldCheck, ShieldMinus, ShieldPlus, Snowflake, Trash2, Unlock, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Avatar, Button, Empty, Field, ImagePicker, ItemArt, LucideIcon, Modal, Segmented, Skeleton, StatusPill } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -105,12 +105,12 @@ function DurationPrices({ value = [], onChange, base }) {
   );
 }
 
-function Widget({ f, form, set, onPicked }) {
+function Widget({ f, form, set, onPicked, disabled }) {
   const v = form[f.key];
   switch (f.type) {
     case "textarea": return <textarea className="textarea" value={v ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />;
     case "number": case "money": return <input className="input" type="number" min={f.min ?? 0} step={f.type === "money" ? "1" : "1"} value={v ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />;
-    case "select": return <Select className="select" value={v ?? ""} onChange={(e) => set(f.key, e.target.value)}>{f.options.map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select>;
+    case "select": return <Select className="select" value={v ?? ""} disabled={disabled} onChange={(e) => set(f.key, e.target.value)}>{f.options.map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select>;
     case "categories": return <CategoryPick value={v} onChange={(x) => { set(f.key, x); onPicked?.(); }} />;
     case "games": return <MultiPick value={v || []} onChange={(x) => set(f.key, x)} source="games" />;
     case "days": return <DaysPick value={v || []} onChange={(x) => set(f.key, x)} />;
@@ -198,8 +198,8 @@ export function CrudPage({ cfg }) {
   const renderField = (f, autoNext) => f.type === "image" ? (
     <div key={f.key} className="full"><ImagePicker value={edit !== "new" && edit?.image_url && !removeImage ? edit.image_url : null} onChange={(file, removed) => { setImage(file); setRemoveImage(!!removed); }} /></div>
   ) : (
-    <Field key={f.key} label={f.label} info={f.info} required={f.required} error={errors[f.key]} hint={f.hint} className={f.full ? "full" : ""}>
-      <Widget f={f} form={form} set={set} onPicked={autoNext} />
+    <Field key={f.key} label={f.label} info={f.info} required={f.required} error={errors[f.key]} hint={f.lockedHint?.(edit) || f.hint} className={f.full ? "full" : ""}>
+      <Widget f={f} form={form} set={set} onPicked={autoNext} disabled={!!f.lockedHint?.(edit)} />
     </Field>
   );
   return (
@@ -234,7 +234,9 @@ export function CrudPage({ cfg }) {
                     </button>
                   ) : <button className="btn sm ghost" onClick={() => toggle(r)}>{active ? <><Ban size={14} /> {cfg.suspendLabel || "Suspend"}</> : <><CheckCircle2 size={14} /> Activate</>}</button>}
                   <div className="spacer" />
-                  <button className="btn icon sm danger" onClick={() => remove(r)} aria-label="Delete"><Trash2 size={14} /></button>
+                  {cfg.canDelete && !cfg.canDelete(r)
+                    ? <span className="pill" title="Fixed place on the live café floor: rename it or switch it to Maintenance instead"><Lock size={12} /> Fixed</span>
+                    : <button className="btn icon sm danger" onClick={() => remove(r)} aria-label={`Delete ${clean(r.title || r.name)}`}><Trash2 size={14} /></button>}
                 </div>
               </motion.div>
             );
@@ -335,25 +337,29 @@ export const CRUD = {
   },
   screens: {
     title: "Screens & spaces", noun: "Screen", endpoint: "/admin/screens", hasImage: true, icon: "monitor", switchLabels: ["In service", "Maintenance"],
-    intro: "A screen is a bookable station (TV, sim rig, pool table, theatre). PS5 Station 1–3, the Mini Theatre and the Pool Table are linked to the live café floor: their name and seats show there, bookings on them update it automatically, and switching one to Maintenance freezes it on the live view with a maintenance badge. Add more screens any time.",
-    defaults: { space_type: "gaming", name: "", description: "", capacity: 4, games: [], hourly_rate: 0, amenities: [] },
-    fromRow: (r) => ({ ...pick(r, ["space_type", "name", "description", "capacity", "hourly_rate"]), games: r.games, amenities: r.amenities || [] }),
+    intro: "A screen is a bookable station (TV, sim rig, pool table, theatre). PS5 Station 1–3, the theatre and the Pool Table are fixed places on the live café floor: rename one here and the new name shows on the live floor and in Live café (they can't be deleted or change type). Their seats show there too, bookings on them update it automatically, and switching one to Maintenance freezes it on the live view with a maintenance badge. Add more screens any time.",
+    defaults: { space_type: "gaming", name: "", description: "", capacity: 4, games: [], hourly_rate: 0, amenities: [], runs_simulator: false },
+    fromRow: (r) => ({ ...pick(r, ["space_type", "name", "description", "capacity", "hourly_rate"]), games: r.games, amenities: r.amenities || [], runs_simulator: !!r.runs_simulator }),
     summary: (r) => r.space_type === "streaming"
       ? `Streaming space · ${r.capacity} seats · ${Number(r.hourly_rate) > 0 ? `${inr(r.hourly_rate)}/hr` : "set a price to show it on the website"}`
-      : `${r.space_type === "table" ? "Table game · " : ""}${r.capacity} ${r.space_type === "table" ? "players" : "seats"} · ${r.game_titles.length ? r.game_titles.map(clean).join(", ") : "no games yet"}`,
-    badges: (r) => r.live_code ? (
+      : `${r.space_type === "table" ? "Table game · " : ""}${r.capacity} ${r.space_type === "table" ? "players" : "seats"} · ${r.game_titles.length ? r.game_titles.map(clean).join(", ") : "no games yet"}${r.runs_simulator ? " · also simulator games" : ""}`,
+    canDelete: (r) => !r.live_code,
+    badges: (r) => (r.live_code || r.runs_simulator) ? (
       <>
-        <span className="pill ice" title="Shown on the live café floor"><Radio size={12} /> Live café · {r.live_code}</span>
-        {r.status !== "active" && <span className="pill warn"><Snowflake size={12} /> Frozen on live view</span>}
+        {r.runs_simulator && <span className="pill" title="Simulator games can be booked on this screen; it runs as a simulator for that booking only"><Gauge size={12} /> Runs simulator</span>}
+        {r.live_code && <span className="pill ice" title="Shown on the live café floor"><Radio size={12} /> Live café · {r.live_code}</span>}
+        {r.live_code && r.status !== "active" && <span className="pill warn"><Snowflake size={12} /> Frozen on live view</span>}
       </>
     ) : null,
     fields: [
-      { key: "space_type", label: "Type", type: "select", options: [["gaming", "Gaming screen / station"], ["table", "Table game (pool / snooker)"], ["streaming", "Streaming space (private screening room)"]], full: true, info: "Streaming spaces are rented privately by the hour for the whole room — guests watch their own content. Table games work like gaming screens (pick the pool / snooker games it runs)." },
+      { key: "space_type", label: "Type", type: "select", lockedHint: (row) => (row?.live_code ? "Fixed place on the live café floor — the type stays the same. You can rename it." : ""), options: [["gaming", "Gaming screen / station"], ["table", "Table game (pool / snooker)"], ["streaming", "Streaming space (private screening room)"]], full: true, info: "Streaming spaces are rented privately by the hour for the whole room — guests watch their own content. Table games work like gaming screens (pick the pool / snooker games it runs)." },
       { key: "name", label: "Name", required: true, placeholder: "e.g. Screen 1 or Match Lounge" },
       { key: "capacity", label: "Seats", type: "number", info: "Max people in one booking on this screen." },
       { key: "image", type: "image", show: (f) => f.space_type === "streaming" },
       { key: "hourly_rate", label: "Price per hour (₹)", type: "money", show: (f) => f.space_type === "streaming", info: "For the whole room, regardless of group size." },
       { key: "games", label: "Games on this screen", type: "games", full: true, show: (f) => f.space_type !== "streaming" },
+      { key: "runs_simulator", label: "Simulator", type: "check", checkLabel: "Can also run simulator games", full: true, show: (f) => f.space_type === "gaming",
+        info: "Simulator games can then be booked on this screen whenever it's free (after the dedicated sim rig is full). It runs as a simulator just for that booking and shows as Simulator on the live floor; the rest of the time it books normal games." },
       { key: "description", label: "Description", type: "textarea", full: true, placeholder: "65\" 1080P, recliners, Dolby Atmos…" },
       { key: "amenities", label: "Amenities", type: "tags", full: true, show: (f) => f.space_type === "streaming", placeholder: "e.g. Full HD projector — press Enter" },
     ],
@@ -418,7 +424,7 @@ export const CRUD = {
 
 /* ───────────────────────── customers & staff ───────────────────────── */
 /** `canManage(u)` false hides Update / Suspend / Delete for that row; `moreActions(u)` adds buttons before them. */
-function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra, canManage = () => true, moreActions }) {
+function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra, canManage = () => true, moreActions, iconOnlyActions = false }) {
   return (
     <div className="table-wrap">
       <table className="t people-t">
@@ -441,12 +447,12 @@ function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra
                 </td>
                 <td className="t-actions" onClick={(e) => e.stopPropagation()}>
                   <div className="act-group">
-                    {locked && <button className="btn sm" title="Unlock sign-in" onClick={() => onUnlock(u)}><Unlock size={14} /><span className="hide-sm">Unlock</span></button>}
+                    {locked && <button className={`btn sm${iconOnlyActions ? " icon" : ""}`} title="Unlock sign-in" aria-label={`Unlock sign-in for ${u.full_name}`} onClick={() => onUnlock(u)}><Unlock size={14} />{!iconOnlyActions && <span className="hide-sm">Unlock</span>}</button>}
                     {moreActions?.(u)}
                     {canManage(u) && <>
-                      <button className="btn sm" title="Update" onClick={() => onEdit(u)}><Pencil size={14} /><span className="hide-sm">Update</span></button>
-                      <button className={`btn sm ${u.status === "active" ? "" : "primary"}`} title={u.status === "active" ? "Suspend" : "Activate"} onClick={() => onToggle(u)}>{u.status === "active" ? <Ban size={14} /> : <CheckCircle2 size={14} />}<span className="hide-sm">{u.status === "active" ? "Suspend" : "Activate"}</span></button>
-                      <button className="btn sm danger" title="Delete" onClick={() => onDelete(u)}><Trash2 size={14} /><span className="hide-sm">Delete</span></button>
+                      <button className={`btn sm${iconOnlyActions ? " icon" : ""}`} title="Update" aria-label={`Update ${u.full_name}`} onClick={() => onEdit(u)}><Pencil size={14} />{!iconOnlyActions && <span className="hide-sm">Update</span>}</button>
+                      <button className={`btn sm ${u.status === "active" ? "" : "primary"}${iconOnlyActions ? " icon" : ""}`} title={u.status === "active" ? "Suspend" : "Activate"} aria-label={`${u.status === "active" ? "Suspend" : "Activate"} ${u.full_name}`} onClick={() => onToggle(u)}>{u.status === "active" ? <Ban size={14} /> : <CheckCircle2 size={14} />}{!iconOnlyActions && <span className="hide-sm">{u.status === "active" ? "Suspend" : "Activate"}</span>}</button>
+                      <button className={`btn sm danger${iconOnlyActions ? " icon" : ""}`} title="Delete" aria-label={`Delete ${u.full_name}`} onClick={() => onDelete(u)}><Trash2 size={14} />{!iconOnlyActions && <span className="hide-sm">Delete</span>}</button>
                     </>}
                   </div>
                 </td>
@@ -615,14 +621,14 @@ export function AdminStaff() {
   const f = (k) => ({ value: form[k] ?? "", onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
   const isMe = (u) => u.id === user?.id;
   const isSuper = (u) => u.role === "super_admin";
-  const roleButton = (u, cls, label) => {
+  const roleButton = (u) => {
     const promote = !isSuper(u);
     const text = promote ? "Promote" : "Make staff";
     const tip = promote ? (u.status === "active" ? "Make super admin" : "Activate them first to make them a super admin") : "Remove super admin access";
     return (
-      <Button className={`sm ${cls}`} title={tip} aria-label={`${text}: ${u.full_name}`} disabled={(promote && u.status !== "active") || roleBusy === u.id}
+      <Button className="sm icon ghost" title={tip} aria-label={`${text}: ${u.full_name}`} disabled={(promote && u.status !== "active") || roleBusy === u.id}
         loading={roleBusy === u.id} onClick={(e) => { e.stopPropagation(); setRole(u, promote ? "super_admin" : "admin"); }}>
-        {promote ? <ShieldPlus size={14} /> : <ShieldMinus size={14} />}{label && <span>{text}</span>}
+        {roleBusy !== u.id && (promote ? <ShieldPlus size={14} /> : <ShieldMinus size={14} />)}
       </Button>
     );
   };
@@ -634,17 +640,17 @@ export function AdminStaff() {
       </div>
       {!sorted ? <Skeleton h={200} /> : !sorted.length ? <Empty icon="UserPlus" title="No staff yet">Add your front-desk team and pick what each person can manage.</Empty> : (
         <PeopleTable rows={sorted} onView={(u) => setView(u.id)} onEdit={open} onToggle={(u) => people.act(u, "toggle")} onUnlock={(u) => people.act(u, "unlock")} onDelete={people.remove}
+          iconOnlyActions
           canManage={(u) => !isMe(u) && !isSuper(u)}
           moreActions={(u) => isMe(u)
             ? <span className="pill" title="Change your own details from My profile. Another super admin can change your role.">You</span>
-            : roleButton(u, "only-sm", false) /* on phones the Access column (with the labelled button) is hidden */}
+            : roleButton(u)}
           extra={{ head: <th className="hide-sm">Access</th>, cell: (u) => (
             <td className="hide-sm">
               <div className="stack" style={{ gap: 6, alignItems: "flex-start" }}>
                 {isSuper(u)
                   ? <span className="pill lime" title="Full access to every section"><Crown size={12} /> Super Admin</span>
                   : <span className="pill ice"><ShieldCheck size={12} /> {u.permissions.filter((k) => grantable.some((p) => p.key === k)).length} of {grantable.length || "…"}</span>}
-                {!isMe(u) && roleButton(u, "ghost", true)}
               </div>
             </td>
           ) }} />

@@ -6,7 +6,7 @@ import { ThemeToggle } from "../../components/Layout";
 import { FallbackImg, fallbackImage, Logo } from "../../components/ui";
 import FloorPlan2D from "../../live/FloorPlan2D";
 import { STATIONS, VIEWS, ZONE_FILTERS } from "../../live/layout";
-import { fmtDuration, isService, matchesFilter, MODE_LABEL, overallText, sessionSeconds, STATUS, statusLabel, summarize } from "../../live/logic";
+import { fmtDuration, isService, matchesFilter, MODE_LABEL, overallText, sessionSeconds, STATUS, statusLabel, summarize, zoneLabel } from "../../live/logic";
 import { useLive } from "../../live/useLive";
 import { useAuth } from "../../lib/context";
 import { useSeo } from "../../lib/seo";
@@ -112,7 +112,7 @@ function SceneLabels({ stations, labelRef, selected, hovered, filter, now, onSel
   };
   return (
     <div className="lv-labels" aria-hidden="true">
-      {showZones && ZONE_TAGS.map(([k, t, x, y, z]) => <span key={k} ref={reg(k, [x, y, z])} className="lv-anchor"><span className="lv-zone">{t}</span></span>)}
+      {showZones && ZONE_TAGS.map(([k, t, x, y, z]) => <span key={k} ref={reg(k, [x, y, z])} className="lv-anchor"><span className="lv-zone">{zoneLabel(stations, k.slice(5), t).toUpperCase()}</span></span>)}
       {stations.map((s) => {
         const p = STATIONS[s.code];
         if (!p) return null;
@@ -251,7 +251,7 @@ export default function LivePage() {
               if (!list.length) return null;
               return (
                 <div key={z} className="lv-group">
-                  <div className="lv-group-head">{label}</div>
+                  <div className="lv-group-head">{zoneLabel(stations, z, label)}</div>
                   {list.map((s) => {
                     const st = STATUS[s.status] || STATUS.closed;
                     const secs = sessionSeconds(s, now);

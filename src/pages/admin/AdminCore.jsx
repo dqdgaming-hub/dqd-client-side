@@ -262,7 +262,7 @@ export function BookingDetail({ code, onClose, onChanged }) {
             <Field label="Screen / space" info="Only screens free at this time and big enough for the group are listed.">
               <Select className="select" value={b.screen || ""} onChange={(e) => patch({ screen: e.target.value || null })}>
                 {b.screen && <option value={b.screen}>{b.screen_name} (current)</option>}
-                {(b.free_screens || []).filter((s) => s.id !== b.screen).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.capacity} seats</option>)}
+                {(b.free_screens || []).filter((s) => s.id !== b.screen).map((s) => <option key={s.id} value={s.id}>{s.name}{s.as_simulator ? " (as simulator)" : ""} · {s.capacity} seats</option>)}
                 <option value="">— Unassigned —</option>
               </Select>
             </Field>

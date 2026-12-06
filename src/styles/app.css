@@ -1768,7 +1768,7 @@ a.g-chip:hover { border-color: var(--primary); }
 .toolbar-search { flex: 1 1 240px; max-width: 420px; }
 .toolbar-end { margin-left: auto; }
 .t-actions { text-align: right; white-space: nowrap; width: 1%; }
-.act-group { display: inline-flex; gap: 6px; justify-content: flex-end; }
+.act-group { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
 .people-t tbody tr.click:hover td { background: var(--hover); }
 .temp-pw { margin-top: 14px; padding: 16px; border-radius: 14px; background: var(--surface-2); border: 1px dashed var(--line-strong); font-family: ui-monospace, Consolas, monospace; font-size: 22px; font-weight: 800; letter-spacing: .04em; text-align: center; color: var(--primary-ink); user-select: all; }
 .perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
@@ -2584,3 +2584,35 @@ a.g-chip:hover { border-color: var(--primary); }
   .ny-center { padding-bottom: 22vh; gap: 10px; }
   .ny-kicker { font-size: 11px; }
 }
+
+/* Halloween art (SeasonScenes.jsx) — transform / opacity only */
+.sa-flap { animation: saFlap 0.32s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes saFlap { from { transform: rotate(8deg) scaleY(1); } to { transform: rotate(-22deg) scaleY(0.45); } }
+.sa-flap-slow { animation: saBob 1.6s ease-in-out infinite; }
+.sa-float { animation: saFloat 3s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes saFloat { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-6px) rotate(2deg); } }
+.sa-blink { animation: saBlink 4.2s ease-in-out infinite; transform-box: view-box; }
+@keyframes saBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+.sa-dangle { animation: saDangle 4.6s ease-in-out infinite; }
+@keyframes saDangle { 0%, 100% { transform: translateY(-34px); } 45%, 60% { transform: translateY(0); } }
+.sa-legs { animation: saLegs 0.5s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes saLegs { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.sa-candle { animation: saCandle 0.9s steps(2, jump-none) infinite; }
+@keyframes saCandle { 0%, 100% { opacity: 1; } 30% { opacity: 0.72; } 60% { opacity: 0.92; } }
+.sa-bubble { animation: saBubble 2.2s ease-in infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes saBubble { 0% { transform: translateY(10px) scale(0.4); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-22px) scale(1.1); opacity: 0; } }
+.sa-stir { animation: saStir 2.4s ease-in-out infinite; transform-box: view-box; }
+@keyframes saStir { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+.sa-cape { animation: saCape 0.7s ease-in-out infinite alternate; transform-box: view-box; }
+@keyframes saCape { from { transform: rotate(-4deg) scaleX(1); } to { transform: rotate(5deg) scaleX(0.9); } }
+/* low fog rolling along the bottom of the screen (two gradient bands, no blur filter) */
+.sa-fog { --fog: 214 205 240; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; overflow: hidden; pointer-events: none; }
+.sa-fog::before, .sa-fog::after { content: ""; position: absolute; bottom: -30px; width: 200%; height: 140px; left: -50%;
+  background: radial-gradient(ellipse 18% 55% at 20% 70%, rgb(var(--fog) / 0.22), transparent 70%), radial-gradient(ellipse 22% 50% at 55% 80%, rgb(var(--fog) / 0.18), transparent 70%), radial-gradient(ellipse 16% 60% at 85% 75%, rgb(var(--fog) / 0.2), transparent 70%);
+  animation: saFog 26s linear infinite alternate; }
+.sa-fog::after { bottom: -50px; opacity: 0.8; animation-duration: 34s; animation-direction: alternate-reverse; }
+@keyframes saFog { from { transform: translateX(-12%); } to { transform: translateX(12%); } }
+:root[data-theme="light"] .sa-fog { --fog: 92 74 140; }
+@media (max-width: 720px) { .sa-fog { height: 80px; } }
+.sa-web { color: #e9e4fb; }
+:root[data-theme="light"] .sa-web { color: #6b5a8e; }

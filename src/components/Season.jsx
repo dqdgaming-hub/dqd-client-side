@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useSite } from "../lib/context";
 import { Balloon, Bunny, Burst, Confetti, Crescent, Diya, Egg, Flower, Gift, Konna, Lantern, SantaSleigh, SeasonEmblem, SPRITES, Star, Tree } from "./SeasonArt";
-import { BookStack, Butterfly, Chakra, EasterBasket, HatchingChick, Heart, HeartBalloons, IndianFlag, Kite, LoveControllers, Mahabali, MarigoldToran, MosqueSkyline, Nilavilakku, Palm, Pookalam, Rangoli, RicePlate, Rocket, RoseBouquet, SkyLantern, SnakeBoat, Snowman, TRI } from "./SeasonScenes";
+import { AutumnLeaf, Bat, BookStack, Butterfly, CandyCorn, Cauldron, Chakra, EasterBasket, Ghost, HangingSpider, HatchingChick, HauntedMoon, Heart, HeartBalloons, IndianFlag, JackOLantern, Kite, LoveControllers, Mahabali, MarigoldToran, MosqueSkyline, Nilavilakku, Palm, Pookalam, Rangoli, RicePlate, Rocket, RoseBouquet, SkyLantern, SnakeBoat, Snowman, SpiderWeb, TRI, WitchBroom } from "./SeasonScenes";
 
 /**
  * fall / rise  sprites drifting down or floating up
- * parade       "sleigh" | "bunny" | "bursts" | "rockets" | "boat" | "kites" — a moment that crosses the screen now and then
+ * parade       "sleigh" | "bunny" | "bursts" | "rockets" | "boat" | "kites" | "haunt" — a moment that crosses the screen now and then
  * Decor        fixed decorations at the edges (visitors only)
  */
 const ART = {
@@ -23,6 +23,7 @@ const ART = {
   independence_day: { fall: ["tri"], parade: "kites", tint: "#138808" },
   onam: { fall: ["flower"], parade: "boat", tint: "#f8c98a" },
   diwali: { rise: ["skylantern", "ember"], parade: "rockets", tint: "#f8c477" },
+  halloween: { fall: ["leaf", "candycorn"], rise: ["bat", "ghost"], parade: "haunt", tint: "#ff7a1a" },
   kerala_piravi: { fall: ["flower"], parade: "boat", tint: "#7fd08a" },
   vijayadashami: { fall: ["marigold"], rise: ["ember"], parade: "bursts", tint: "#ffb347" },
   valentines_day: { fall: ["heart", "petal"], parade: "hearts", tint: "#ff8fab" },
@@ -38,6 +39,10 @@ const SP = {
   heart: (s, i) => <Heart size={s * 0.8} color={["#e5484d", "#ff8fab", "#c2185b", "#ffb3c6"][i % 4]} />,
   petal: (s, i) => <svg viewBox="0 0 10 14" width={s * 0.45} height={s * 0.6} aria-hidden="true"><path d="M5 0 C10 4 9 11 5 14 C1 11 0 4 5 0Z" fill={i % 2 ? "#e5484d" : "#ff8fab"} /></svg>,
   marigold: (s, i) => <Flower size={s * 0.8} petal={i % 2 ? "#ff9f1c" : "#ffd23f"} center={i % 2 ? "#ffd23f" : "#ff9f1c"} />,
+  leaf: (s, i) => <AutumnLeaf size={s} color={["#e8742c", "#c2410c", "#f2c14e", "#9a3412"][i % 4]} />,
+  candycorn: (s) => <CandyCorn size={s} />,
+  bat: (s) => <Bat size={s * 1.5} />,
+  ghost: (s) => <Ghost size={s * 0.9} />,
   butterfly: (s, i) => <Butterfly size={s * 1.1} color={["#ffb3d9", "#c8ffb3", "#fff0a6", "#d9c2ff"][i % 4]} accent={["#b3e5ff", "#ffd1a6", "#ffb3d9", "#b3e5ff"][i % 4]} />,
 };
 const SAFFRON_KITE = "#FF9933";
@@ -54,6 +59,7 @@ export function Emblem({ season, size = 48 }) {
     case "onam": return <Pookalam size={size} />;
     case "vishu": return <Nilavilakku size={size * 0.65} />;
     case "diwali": return <Diya size={size} />;
+    case "halloween": return <JackOLantern size={size} />;
     default: return <SeasonEmblem season={season} size={size} />;
   }
 }
@@ -196,6 +202,33 @@ function Parade({ kind, every }) {
       </>
     );
   }
+  if (kind === "haunt") {
+    // a witch rides her broom across the sky with a flock of bats, then a ghost pops up from the bottom — boo!
+    const w = Math.min(230, window.innerWidth * 0.55);
+    return (
+      <>
+        <motion.div key={`w${run}`} className="season-sprite" style={{ top: "11%", left: 0 }}
+          initial={{ x: -w - 20, y: 30, rotate: -6 }} animate={{ x: window.innerWidth + 40, y: [30, -18, 12, -26, 18], rotate: [-6, 3, -3, 4, -2] }}
+          transition={{ duration: 11, ease: "linear" }}>
+          <WitchBroom width={w} />
+        </motion.div>
+        {[0, 1, 2, 3, 4].map((k) => (
+          <motion.div key={`b${run}-${k}`} className="season-sprite" style={{ top: `${14 + k * 6}%`, left: 0 }}
+            initial={{ x: -80 }} animate={{ x: window.innerWidth + 80, y: [0, -36, 18, -28, 0] }}
+            transition={{ duration: 6.5 + k * 0.7, delay: 1.4 + k * 0.3, ease: "linear" }}>
+            <Bat size={30 + (k % 3) * 9} />
+          </motion.div>
+        ))}
+        <AnimatePresence>
+          <motion.div key={`g${run}`} className="season-sprite" style={{ left: `${rnd(12, 78)}%`, bottom: 24 }}
+            initial={{ y: 90, opacity: 0, scale: 0.6 }} animate={{ y: [90, -14, 0, 0, -90], opacity: [0, 1, 1, 1, 0], scale: [0.6, 1.12, 1, 1, 0.9], rotate: [0, -8, 6, -4, 0] }}
+            transition={{ duration: 4.2, delay: 6.5, times: [0, 0.18, 0.3, 0.75, 1], ease: "easeOut" }}>
+            <Ghost size={66} />
+          </motion.div>
+        </AnimatePresence>
+      </>
+    );
+  }
   if (kind === "bunny") {
     return (
       <motion.div key={run} className="season-sprite" style={{ bottom: 70, left: 0 }}
@@ -233,6 +266,17 @@ function Decor({ season }) {
       return <>{corner("left", <><Balloon size={34} color="#8ad1f0" /><Balloon size={30} color="#ff9ecf" /></>)}{corner("right", <><Balloon size={30} color="#86e0c6" /><Balloon size={36} color="#f2c14e" /></>, 1)}</>;
     case "onam":
       return <>{corner("left", <><Pookalam size={96} /><Flower size={30} petal="#ffd23f" /></>)}{corner("right", <Mahabali size={84} />, 1)}</>;
+    case "halloween":
+      return (
+        <>
+          <div className="sa-fog" />
+          <div className="season-sprite season-corner" style={{ top: 58, left: 0 }}><SpiderWeb size={120} /></div>
+          <div className="season-sprite season-corner" style={{ top: 58, right: "12vw" }}><HangingSpider size={30} drop={90} /></div>
+          <div className="season-sprite season-corner" style={{ top: 130, right: "4vw" }}><HauntedMoon size={74} /></div>
+          {corner("left", <><JackOLantern size={74} /><Cauldron size={66} /><div className="sa-hop"><JackOLantern size={44} grin={1} /></div></>)}
+          {corner("right", <><div className="sa-hop" style={{ animationDelay: ".6s" }}><CandyCorn size={28} /></div><Ghost size={62} /><JackOLantern size={56} grin={1} /></>, 1)}
+        </>
+      );
     case "kerala_piravi":
       return <>{corner("left", <Palm size={96} />)}{corner("right", <Palm size={110} flip />, 1)}</>;
     case "vishu":
@@ -386,6 +430,7 @@ export function SeasonBanner({ audience = "user" }) {
             <div className="hint" style={{ fontSize: 12, marginTop: 2 }}>Turn the effects on or off any time from your profile menu (top right).</div>
           </div>
           {!compact && season.key === "christmas" && <div className="hide-sm" style={{ width: 180, overflow: "hidden" }}><SantaSleigh width={180} /></div>}
+          {!compact && season.key === "halloween" && <div className="hide-sm" style={{ width: 190, overflow: "hidden" }}><WitchBroom width={180} /></div>}
           {!compact && season.key === "onam" && <div className="hide-sm" style={{ width: 200, overflow: "hidden" }}><SnakeBoat width={200} /></div>}
           {!compact && (season.key === "republic_day" || season.key === "independence_day") && <div className="hide-sm" style={{ height: 48, overflow: "hidden" }}><IndianFlag size={40} /></div>}
           <button type="button" className="btn icon sm ghost" onClick={() => setOpen(false)} aria-label="Close" title="Close"><X size={16} /></button>

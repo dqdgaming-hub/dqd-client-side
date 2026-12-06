@@ -88,3 +88,10 @@ export function liveSocketUrl(apiUrl, origin) {
   const base = apiUrl.startsWith("http") ? apiUrl : `${origin}${apiUrl.startsWith("/") ? "" : "/"}${apiUrl}`;
   return `${base.replace(/^http/, "ws").replace(/\/$/, "")}/ws/live`;
 }
+
+/** Zones that hold a single place are labelled with that place's name from Screens & spaces (e.g. "Space 11"). */
+const ZONE_PLACE = { theatre: "STREAM-01", pool: "POOL-01" };
+export function zoneLabel(stations, zone, fallback) {
+  const code = ZONE_PLACE[zone];
+  return (code && stations?.find((s) => s.code === code)?.name?.trim()) || fallback;
+}

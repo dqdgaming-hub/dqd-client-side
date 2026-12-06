@@ -709,7 +709,7 @@ function Theatre({ station, ui }) {
 }
 
 /** Café staff, always on duty: the lady at the counter (DQD uniform, long hair, tapping the till) and the chef in the
- *  kitchen (whites + hat, stirring, now and then stepping over to the prep counter). */
+ *  kitchen — a teenage cook in a grey hoodie and a red cap, stirring, now and then stepping over to the prep counter. */
 function Staff({ variant, position, rotation = 0, reduced }) {
   const m = useMats();
   const root = useRef();
@@ -718,9 +718,11 @@ function Staff({ variant, position, rotation = 0, reduced }) {
   const head = useRef();
   const chef = variant === "chef";
   const mats = useMemo(() => ({
-    top: new THREE.MeshStandardMaterial({ color: chef ? "#f4f4f2" : "#29AAE4", roughness: 0.8 }),
-    bottom: new THREE.MeshStandardMaterial({ color: chef ? "#22252a" : "#2b2d42", roughness: 0.9 }),
-    apron: new THREE.MeshStandardMaterial({ color: chef ? "#3a4048" : "#1d6b8f", roughness: 0.9 }),
+    top: new THREE.MeshStandardMaterial({ color: chef ? "#6b7385" : "#29AAE4", roughness: 0.95 }), // chef: grey hoodie
+    bottom: new THREE.MeshStandardMaterial({ color: chef ? "#2b3a55" : "#2b2d42", roughness: 0.9 }), // chef: dark jeans
+    apron: new THREE.MeshStandardMaterial({ color: chef ? "#596071" : "#1d6b8f", roughness: 0.95 }), // chef: hood + pocket
+    cap: new THREE.MeshStandardMaterial({ color: "#d42b2b", roughness: 0.7 }),
+    string: new THREE.MeshStandardMaterial({ color: "#f1f1ee", roughness: 0.8 }),
   }), [chef]);
   useEffect(() => () => Object.values(mats).forEach((x) => x.dispose()), [mats]);
   const skin = m.skins[chef ? 2 : 1];
@@ -752,9 +754,15 @@ function Staff({ variant, position, rotation = 0, reduced }) {
         ? [-1, 1].map((sd) => <Limb key={sd} r={0.06} len={0.62} position={[sd * 0.08, 0.43, 0]} m={mats.bottom} />)
         : <mesh position={[0, 0.5, 0]} material={mats.bottom} castShadow><cylinderGeometry args={[0.13, 0.2, 0.62, 16]} /></mesh>}
       {!chef && [-1, 1].map((sd) => <Limb key={sd} r={0.045} len={0.22} position={[sd * 0.06, 0.12, 0]} m={skin} />)}
-      {/* body + apron */}
+      {/* body + apron (chef: hoodie with the hood bunched behind the neck, drawstrings and a front pocket) */}
       <mesh position={[0, 1.16, 0.02]} material={mats.top} castShadow><capsuleGeometry args={[0.13, 0.26, 4, 10]} /></mesh>
-      <mesh position={[0, 1.0, -0.12]} material={mats.apron}><boxGeometry args={[0.22, 0.42, 0.02]} /></mesh>
+      {chef ? (
+        <>
+          <mesh position={[0, 1.42, 0.08]} scale={[1, 0.55, 0.75]} material={mats.apron} castShadow><sphereGeometry args={[0.12, 14, 10]} /></mesh>
+          {[-1, 1].map((sd) => <mesh key={sd} position={[sd * 0.035, 1.3, -0.115]} material={mats.string}><cylinderGeometry args={[0.005, 0.005, 0.12, 6]} /></mesh>)}
+          <mesh position={[0, 1.04, -0.112]} material={mats.apron}><boxGeometry args={[0.2, 0.09, 0.02]} /></mesh>
+        </>
+      ) : <mesh position={[0, 1.0, -0.12]} material={mats.apron}><boxGeometry args={[0.22, 0.42, 0.02]} /></mesh>}
       {/* arms */}
       {[[-1, armL], [1, armR]].map(([sd, ref]) => (
         <group key={sd} ref={ref} position={[sd * 0.17, 1.38, 0]} rotation={[0.9, 0, sd * 0.12]}>
@@ -762,13 +770,15 @@ function Staff({ variant, position, rotation = 0, reduced }) {
           <mesh position={[0, -0.42, 0]} material={skin}><sphereGeometry args={[0.04, 10, 8]} /></mesh>
         </group>
       ))}
-      {/* head, hair, hat */}
-      <group ref={head} position={[0, 1.52, 0]}>
+      {/* head, hair, hat (chef: a plain red baseball cap, brim forward, a little hair showing at the back) */}
+      <group ref={head} position={[0, 1.52, 0]} scale={chef ? 1.06 : 1}>
         <mesh material={skin} castShadow><sphereGeometry args={[0.1, 16, 12]} /></mesh>
         {chef ? (
           <>
-            <mesh position={[0, 0.1, 0]} material={m.white}><cylinderGeometry args={[0.095, 0.1, 0.12, 16]} /></mesh>
-            <mesh position={[0, 0.2, 0]} material={m.white}><sphereGeometry args={[0.12, 14, 10]} /></mesh>
+            <mesh position={[0, -0.005, 0.02]} material={hair}><sphereGeometry args={[0.104, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+            <mesh position={[0, 0.02, 0]} scale={[1, 0.82, 1]} material={mats.cap} castShadow><sphereGeometry args={[0.109, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+            <mesh position={[0, 0.025, -0.1]} scale={[1, 1, 0.8]} material={mats.cap}><cylinderGeometry args={[0.075, 0.075, 0.01, 18]} /></mesh>
+            <mesh position={[0, 0.112, 0]} material={mats.cap}><sphereGeometry args={[0.012, 8, 6]} /></mesh>
           </>
         ) : (
           <>
@@ -846,7 +856,7 @@ function VendingMachine() {
 }
 
 /** Kitchen stove while open: flames under two pans, smoke rising into the hood, and the chef tossing the front pan
- *  (a flare of fire and a few bits of food jump) whenever he is at the stove — same 12 s rhythm as Staff's chef. */
+ *  (a flare of fire and a few bits of food jump) whenever the chef is at the stove — same 12 s rhythm as Staff's chef. */
 const chefAtStove = (t) => t % 12 < 8;
 function StoveFire({ reduced }) {
   const m = useMats();
@@ -930,7 +940,7 @@ function StoveFire({ reduced }) {
   );
 }
 
-/** The counter lady: sits on a tall stool facing the entrance, typing on a laptop and glancing up at the door. Every
+/** The counter lady (glasses, hair in a ponytail): sits on a tall stool facing the entrance, typing on a laptop and glancing up at the door. Every
  *  minute or so she gets up, leaves through the staff gap at the back of the counter and goes anywhere — round the
  *  café or out through the entrance (the doors open for her) to the carrom corner — hangs out for a bit, then comes back. */
 const LADY_SEAT = [0.55, 0.85];           // world [x, z] (inside the counter ring)
@@ -976,6 +986,8 @@ function CounterLady({ reduced, registry }) {
     top: new THREE.MeshStandardMaterial({ color: "#29AAE4", roughness: 0.8 }),
     pants: new THREE.MeshStandardMaterial({ color: "#2b2d42", roughness: 0.9 }),
     screen: new THREE.MeshBasicMaterial({ color: "#9fdcf5", toneMapped: false }),
+    lens: new THREE.MeshStandardMaterial({ color: "#d6ecff", transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.3, side: THREE.DoubleSide }),
+    band: new THREE.MeshStandardMaterial({ color: "#e5484d", roughness: 0.6 }),
   }), []);
   useEffect(() => () => Object.values(mats).forEach((x) => x.dispose()), [mats]);
   const set = (k) => (el) => { rig.current[k] = el; };
@@ -1000,6 +1012,7 @@ function CounterLady({ reduced, registry }) {
       const glance = !reduced && s2.phase % 9 > 7.2;
       if (r.head) r.head.rotation.x = glance ? 0.05 : -0.3; // looking down at the screen, now and then up at the door
       if (r.body) r.body.position.y = 0;
+      if (r.tail) r.tail.rotation.z = reduced ? 0 : Math.sin(s2.phase * 0.8) * 0.06; // ponytail barely sways while she types
       registry?.current.delete("counter-lady");
     };
     if (reduced || s2.mode === "sit") {
@@ -1029,6 +1042,7 @@ function CounterLady({ reduced, registry }) {
     if (r.arm0) { r.arm0.rotation.x = -sw * 0.8; r.arm1.rotation.x = sw * 0.8; }
     if (r.head) r.head.rotation.x = 0;
     if (r.body) r.body.position.y = moving ? Math.abs(Math.sin(s2.phase)) * 0.03 : 0;
+    if (r.tail) { r.tail.rotation.z = moving ? Math.sin(s2.phase) * 0.32 : 0; r.tail.rotation.x = moving ? 0.12 + Math.abs(Math.sin(s2.phase)) * 0.12 : 0; } // ponytail swings as she walks
     registry?.current.set("counter-lady", [x, z]); // so the entrance doors open for her too
   });
   const skin = m.skins[1];
@@ -1069,7 +1083,21 @@ function CounterLady({ reduced, registry }) {
           <group ref={set("head")} position={[0, 1.52, 0]}>
             <mesh material={skin} castShadow><sphereGeometry args={[0.1, 16, 12]} /></mesh>
             <mesh position={[0, 0.03, 0.015]} material={hair}><sphereGeometry args={[0.106, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
-            <mesh position={[0, -0.14, 0.07]} material={hair}><capsuleGeometry args={[0.08, 0.24, 4, 10]} /></mesh>
+            {/* ponytail: tied high at the back with a red band, swings while she walks */}
+            <mesh position={[0, 0.06, 0.098]} rotation={[0.5, 0, 0]} material={mats.band}><torusGeometry args={[0.026, 0.009, 6, 14]} /></mesh>
+            <group ref={set("tail")} position={[0, 0.06, 0.11]}>
+              <mesh position={[0, -0.1, 0.035]} rotation={[0.3, 0, 0]} material={hair} castShadow><capsuleGeometry args={[0.032, 0.15, 4, 10]} /></mesh>
+              <mesh position={[0, -0.2, 0.06]} material={hair}><sphereGeometry args={[0.024, 10, 8]} /></mesh>
+            </group>
+            {/* glasses: two round rims, lenses, bridge and arms back to the ears (she faces -z) */}
+            {[-1, 1].map((sd) => (
+              <group key={sd}>
+                <mesh position={[sd * 0.04, 0.012, -0.099]} material={m.black}><torusGeometry args={[0.026, 0.0055, 6, 18]} /></mesh>
+                <mesh position={[sd * 0.04, 0.012, -0.1]} material={mats.lens}><circleGeometry args={[0.024, 16]} /></mesh>
+                <mesh position={[sd * 0.083, 0.014, -0.05]} rotation={[0, sd * 0.33, 0]} material={m.black}><boxGeometry args={[0.006, 0.006, 0.1]} /></mesh>
+              </group>
+            ))}
+            <mesh position={[0, 0.016, -0.102]} material={m.black}><boxGeometry args={[0.03, 0.006, 0.006]} /></mesh>
           </group>
         </group>
       </group>

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Download, ExternalLink, Info, MessageCircle, PenLine, Send, Star, UtensilsCrossed } from "lucide-react";
+import { Download, ExternalLink, MessageCircle, PenLine, QrCode, Send, Star, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MenuBoard } from "../../components/Showcase";
 import { Avatar, Button, Empty, Field, Modal, Reveal, SectionHead, Skeleton } from "../../components/ui";
@@ -159,7 +159,7 @@ function ReviewsQrModal({ open, onClose }) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Share our reviews" subtitle="Let visitors scan this code to open the DQD Reviews page." icon={<Info size={18} />}
+    <Modal open={open} onClose={onClose} title="Share our reviews" subtitle="Let visitors scan this code to open the DQD Reviews page." icon={<QrCode size={18} />}
       footer={<Button className="primary" type="button" loading={downloading} onClick={savePdf}><Download size={16} /> Download PDF</Button>}>
       <div className="review-qr">
         {src ? <img src={src} alt="QR code that opens the DQD Gaming Hub reviews page" /> : error ? <p className="err" role="alert">{error}</p> : <Skeleton h={240} w={240} r={20} />}
@@ -200,7 +200,7 @@ export function ReviewsPage() {
           <a className="btn primary lg" href={googleUrl} target="_blank" rel="noopener noreferrer"><Star size={18} /> Review us on Google <ExternalLink size={15} /></a>
           <div className="rv-review-action">
             <button className="btn lg outline" onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><PenLine size={17} /> Write a review here</button>
-            <Button className="lg icon outline rv-qr-button" type="button" onClick={() => setQrOpen(true)} aria-label="Show QR code for this Reviews page" title="Show QR code for this Reviews page"><Info size={18} /></Button>
+            <Button className="lg icon outline rv-qr-button" type="button" onClick={() => setQrOpen(true)} aria-label="Show QR code for this Reviews page" title="Show QR code for this Reviews page"><QrCode size={18} /></Button>
           </div>
         </div>
       </div>
