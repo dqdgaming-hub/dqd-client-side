@@ -102,6 +102,8 @@ const SFX = {
   hurt: (t) => { tone(t, { f: 440, f2: 220, dur: 0.18, vol: 0.14, cutoff: 2000 }); tone(t + 0.12, { f: 330, f2: 160, dur: 0.2, vol: 0.14, cutoff: 2000 }); },
   crash: (t) => { noise(t, { dur: 0.55, vol: 0.5, type: "lowpass", freq: 3200, f2: 180 }); tone(t, { f: 220, f2: 40, dur: 0.45, type: "sawtooth", vol: 0.2, cutoff: 1200 }); },
   over: (t) => arp(t, [67, 64, 60, 55], 0.13, { type: "square", vol: 0.12, cutoff: 1800 }),
+  boom: (t) => { tone(t, { f: 120, f2: 40, dur: 0.3, type: "sine", vol: 0.4 }); noise(t, { dur: 0.35, vol: 0.22, type: "lowpass", freq: 1800, f2: 200 }); },
+  graze: (t) => tone(t, { f: 1760 + Math.random() * 200, dur: 0.035, type: "triangle", vol: 0.07 }),
   record: (t) => { arp(t, [72, 76, 79, 84, 88], 0.08, { type: "square", vol: 0.12, cutoff: 4000 }); tone(t + 0.4, { f: hz(91), dur: 0.7, type: "triangle", vol: 0.16 }); },
 };
 
@@ -133,6 +135,11 @@ const THEMES = {
   nethaul:  { bpm: 92,  root: 52, scale: HINDOLAM,        prog: [0, 2, 3, 1],  drums: "k.....h.k...h..h", bass: "x.......x.......", lead: "triangle", bassType: "sine",     density: 0.4 },
   kakka:    { bpm: 124, root: 48, scale: MAYAMALAVAGOWLA, prog: [0, 1, 0, 4],  drums: "k.hsk.h.k.hsk.hs", bass: "x..x..x.x..x..x.", lead: "square",   bassType: "triangle", density: 0.45 },
   drift:    { bpm: 156, root: 45, scale: MINOR_PENT,      prog: [0, 3, 2, 4],  drums: "k.h.s.h.k.h.s.hk", bass: "xxxxxxxxxxxxxxxx", lead: "sawtooth", bassType: "sawtooth", density: 0.5 },
+  pooram:    { bpm: 132, root: 50, scale: MAYAMALAVAGOWLA, prog: [0, 4, 3, 4], drums: "t.t.k.t.t.t.k.tt", bass: "x..x..x.x..x..x.", lead: "square",   bassType: "triangle", density: 0.5 },
+  pattam:    { bpm: 108, root: 53, scale: MOHANAM,         prog: [0, 3, 4, 0], drums: "k...h...k.h.h...", bass: "x.......x...x...", lead: "triangle", bassType: "sine",     density: 0.4 },
+  thoni:     { bpm: 96,  root: 48, scale: HINDOLAM,        prog: [0, 2, 3, 2], drums: "k.....h.k.....h.", bass: "x.......x.......", lead: "triangle", bassType: "sine",     density: 0.35 },
+  parannu:   { bpm: 138, root: 45, scale: MINOR_PENT,      prog: [0, 3, 4, 2], drums: "k.h.s.hkk.h.s.hs", bass: "x.xx.x.xx.xx.x.x", lead: "square",   bassType: "sawtooth", density: 0.5 },
+  chaya:     { bpm: 118, root: 55, scale: KALYANI,         prog: [0, 3, 4, 3], drums: "k.c.k.c.k.c.k.cc", bass: "x...x...x...x.x.", lead: "triangle", bassType: "triangle", density: 0.45 },
   cricket:  { bpm: 116, root: 52, scale: MOHANAM,         prog: [0, 3, 4, 0],  drums: "k...c...k.k.c...", bass: "x...x.x.x...x.x.", lead: "square",   bassType: "triangle", density: 0.45 },
 };
 const FALLBACK_THEME = THEMES.coconut;

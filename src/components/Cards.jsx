@@ -264,7 +264,7 @@ export function HappyHourTimeline({ items, open = 10, close = 23 }) {
         {items.map((h, i) => (
           <motion.div key={h.id} initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.15, duration: 0.8 }}
             title={`${h.title}: ${h.discount_percent}% off`}
-            style={{ position: "absolute", top: 8 + (i % 2) * 20, height: 18, left: `${toPct(h.start_time)}%`, width: `${toPct(h.end_time) - toPct(h.start_time)}%`, transformOrigin: "left", borderRadius: 99, background: h.live_now ? "var(--mint)" : "var(--ice)", opacity: 0.9, display: "flex", alignItems: "center", paddingLeft: 8, fontSize: 11, fontWeight: 800, color: "var(--on-accent)", whiteSpace: "nowrap", overflow: "hidden" }}>
+            style={{ position: "absolute", top: 8 + (i % 2) * 20, height: 18, left: `${toPct(h.start_time)}%`, width: `${toPct(h.end_time) - toPct(h.start_time)}%`, transformOrigin: "left", borderRadius: 99, background: h.live_now ? "var(--mint)" : "var(--ice)", opacity: 0.9, display: "flex", alignItems: "center", paddingLeft: 8, fontSize: 11, fontWeight: 800, color: h.live_now ? "var(--on-secondary)" : "var(--on-accent)", whiteSpace: "nowrap", overflow: "hidden" }}>
             -{h.discount_percent}% {h.title}
           </motion.div>
         ))}

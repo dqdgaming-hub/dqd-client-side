@@ -17,7 +17,7 @@ function Step({ n, title, info, children, done }) {
   return (
     <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} style={{ padding: "18px 0", borderBottom: "1px dashed var(--line-strong)" }}>
       <div className="row" style={{ marginBottom: 12 }}>
-        <span style={{ width: 26, height: 26, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, background: done ? "var(--mint)" : "var(--surface-3)", color: done ? "var(--on-accent)" : "var(--text-2)", transition: "all .3s" }}>
+        <span style={{ width: 26, height: 26, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, background: done ? "var(--mint)" : "var(--surface-3)", color: done ? "var(--on-secondary)" : "var(--text-2)", transition: "all .3s" }}>
           {done ? <Check size={15} /> : n}
         </span>
         <h4 style={{ fontSize: 16.5 }}>{title}</h4>

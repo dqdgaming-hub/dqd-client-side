@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Gamepad2, MessageCircle, RefreshCw, Wifi } from "lucide-react";
 import { useState } from "react";
-import Arcade from "../../arcade/Arcade";
+import Arcade from "../../arcade/LazyArcade";
 import { Ambient, ThemeToggle } from "../../components/Layout";
 import { Logo } from "../../components/ui";
 import { CONTACT } from "../../lib/constants";

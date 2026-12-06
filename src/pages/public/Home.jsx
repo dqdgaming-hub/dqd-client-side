@@ -648,7 +648,7 @@ function MobileHome({ data, booker }) {
 
       <section className="m-sec" style={{ padding: "0 16px" }}>
         <Link to="/arcade" className="card row between" style={{ padding: 16 }}>
-          <div className="row"><span className="avatar" style={{ borderRadius: 14 }}><Gamepad2 size={20} /></span><div><b>Free arcade</b><div className="hint">4 mini games, no sign-in</div></div></div>
+          <div className="row"><span className="avatar" style={{ borderRadius: 14 }}><Gamepad2 size={20} /></span><div><b>Free arcade</b><div className="hint">13 mini games, no sign-in</div></div></div>
           <ArrowRight size={18} />
         </Link>
       </section>

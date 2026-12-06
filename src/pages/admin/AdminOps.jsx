@@ -512,7 +512,7 @@ export function AdminVitals() {
     <div className="stack" style={{ gap: 16 }}>
       <div className="row wrap between">
         <div className="row" style={{ gap: 12 }}>
-          <motion.span animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 2, repeat: Infinity }} className="avatar" style={{ width: 48, height: 48, borderRadius: 16, background: overall === "ok" ? "var(--mint)" : overall === "down" ? "var(--danger)" : "var(--warn)" }}><Activity size={22} /></motion.span>
+          <motion.span animate={{ scale: [1, 1.12, 1] }} transition={{ duration: 2, repeat: Infinity }} className="avatar" style={{ width: 48, height: 48, borderRadius: 16, background: overall === "ok" ? "var(--mint)" : overall === "down" ? "var(--danger)" : "var(--warn)", color: overall === "ok" ? "var(--on-secondary)" : undefined }}><Activity size={22} /></motion.span>
           <div><h2 style={{ fontSize: 22 }}>{overall === "ok" ? "All systems normal" : overall === "down" ? "Something is down" : overall ? "Needs attention" : "Checking…"}</h2><div className="hint">Updates every {LIMITS.vitalsRefreshMs / 1000}s · server uptime {Math.floor(up / 3600)}h {Math.floor((up % 3600) / 60)}m</div></div>
         </div>
         <div className="row"><label className="check"><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto refresh</label><button className="btn sm" onClick={load}><RefreshCcw size={14} /> Refresh</button></div>

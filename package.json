@@ -17,6 +17,7 @@
     "framer-motion": "^12.42.0",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^1.18.0",
+    "peerjs": "^1.5.5",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-router-dom": "^7.17.0",

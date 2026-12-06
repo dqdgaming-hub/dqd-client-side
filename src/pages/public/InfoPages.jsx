@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { AlertTriangle, ChevronDown, Clock, Gamepad2, Heart, Mail, MapPin, MessageCircle, Phone, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import Arcade from "../../arcade/Arcade";
+import Arcade from "../../arcade/LazyArcade";
 import { Reveal, SectionHead } from "../../components/ui";
 import { BRAND, CONTACT, FAQ, HOURS } from "../../lib/constants";
 import { useSite } from "../../lib/context";
@@ -83,7 +83,7 @@ export function TermsPage() {
 
 export function PrivacyPage() {
   return (
-    <Doc title="Privacy policy" draft updated="5 December 2026"
+    <Doc title="Privacy policy" draft updated="6 December 2026"
       seo={{ title: "Privacy Policy", description: "What DQD Gaming Hub collects when you browse, sign up, sign in with Google, book or use loyalty points, and why." }}
       intro={`This explains, in plain English, what ${BRAND.name} collects when you use this website and why. We never sell your data.`}
       sections={[
@@ -114,11 +114,13 @@ export function PrivacyPage() {
           "Sign-in tokens: needed to keep you signed in (essential).",
           "Theme choice (dark or light) and your cookie choice: essential.",
           "Visitor ID: only after you accept.",
+          "Arcade: your high scores, wins and sound on/off stay in your browser. The games run on your device and send nothing to us.",
+          "Parannu Adikkada! (the arcade game for up to 6 phones): only when you host or join a game, your browser contacts PeerJS, a free outside matchmaking service, which sees the 4-letter game code and your IP address so the phones can find each other. A Google server may help the phones find a direct route. During a match your phone sends its moves to the host's phone (directly, or through PeerJS's relay when a direct link isn't possible), and the host's phone passes them on to the other players, so phones in the game can see each other's IP address. Players are shown only by colour. Nothing goes to DQD, and practice against the CPU uses no network.",
           "Analytics: none is installed today. If we add analytics, it will load only after you accept.",
           "Google services: the map on the Contact and Reviews pages and the Google sign-in button load from Google, which may set its own cookies.",
         ], "You can change your choice anytime with “Cookie settings” in the footer."]],
         ["How we use it", ["To run bookings and tickets, award points, send service emails and notifications, celebrate birthdays, keep the venue and site safe, and improve the site. Staff may also send occasional offers and announcements to players. Ask us and we'll stop."]],
-        ["Who we share it with", ["Only providers that help us run the service: email delivery (Resend), website hosting (Netlify) and our server host. Plus Google and WhatsApp when you choose to use them, or authorities when the law requires it. We don't sell or rent your data."]],
+        ["Who we share it with", ["Only providers that help us run the service: email delivery (Resend), website hosting (Netlify) and our server host. Plus Google and WhatsApp when you choose to use them, PeerJS when you host or join an online arcade game, or authorities when the law requires it. We don't sell or rent your data."]],
         ["How long we keep it", [[
           "Account and booking records: while your account is active, and as long as accounting rules require.",
           "Page-view logs: 90 days. Email delivery logs: 90 days.",
@@ -239,10 +241,10 @@ export function FaqPage() {
 }
 
 export function ArcadePage() {
-  useSeo({ title: "Free Arcade", description: "Free browser games from DQD Gaming Hub: Vallam Vibe, Chaya Man, Six Machine, Thengu Grind, Cheenavala Chill, Kakka Sniper, Kidilan Drift and more.", keywords: ["free online games", "browser arcade", "snake boat race game", "kerala games online"] });
+  useSeo({ title: "Free Arcade", description: "13 free browser games from DQD Gaming Hub, like Vallam Vibe and Chaya Man. Parannu Adikkada! is a jet dogfight for up to 6 phones.", keywords: ["free online games", "browser arcade", "snake boat race game", "kerala games online"] });
   return (
     <section className="container" style={{ paddingTop: 30 }}>
-      <SectionHead page eyebrow={<><Gamepad2 size={13} style={{ verticalAlign: -2 }} /> DQD Arcade</>} title="Warm up your thumbs" sub="Free, instant, no sign-in. High scores are saved on this device." />
+      <SectionHead page eyebrow={<><Gamepad2 size={13} style={{ verticalAlign: -2 }} /> DQD Arcade</>} title="Warm up your thumbs" sub="Free, instant, no sign-in. High scores are saved on this device. Parannu Adikkada! is a jet dogfight for up to 6 phones: friends join with a code." />
       <Arcade />
     </section>
   );

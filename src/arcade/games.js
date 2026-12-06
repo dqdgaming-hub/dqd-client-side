@@ -3,12 +3,16 @@
  * api: { W, H, dpr, over(score), score(n), colors() }
  */
 
+import { CloudRain, Coffee, Navigation2, Plane, Sparkles } from "lucide-react";
 import { drawAuto, drawBus, drawCar, drawPalm } from "./art";
 import { sixMachine } from "./games2";
 import { netHaul, rooftopRush } from "./games3";
 import { coconutClimb, vallamKali } from "./games4";
 import { kakkaSniper } from "./games5";
 import { chayaMan } from "./games6";
+import { kadalassThoni, pooramPanic } from "./games7";
+import { meterChaya, pattamPor } from "./games8";
+import { parannuAdikkada } from "./parannu";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -153,13 +157,23 @@ export function neonDrift(g, api) {
   };
 }
 
+/**
+ * The arcade menu, in this order on the page (newest games go last). tone: badge colour (ice / mint / lime / warn /
+ * success; each has its own readable ink in app.css). keys: extra keys the game listens to.
+ */
 export const GAMES = [
-  { key: "vallam", name: "Vallam Vibe", tag: "Snake-boat race · rhythm", how: "Tap or Space on the drum beat to paddle. Perfect strokes surge the boat. Finish in the top three to reach the next race; last place ends the run.", make: vallamKali, color: "var(--lime)", icon: "Sailboat" },
-  { key: "chayaman", name: "Chaya Man", tag: "Rope swing · Munnar tea hills", how: "Hold (finger, mouse or Space) to fire your rope at the glowing branch, let go to fly. Dodge the bee swarms, grab the chai glasses, and don't drop into the misty valley.", make: chayaMan, color: "var(--mint)", icon: "Wind" },
-  { key: "coconut", name: "Thengu Grind", tag: "Climber · quick reflex", how: "Tap the left or right side (or ← →) to climb on that side of the palm. Dodge the fronds and crows, grab coconuts, and keep climbing before your energy runs out.", make: coconutClimb, color: "var(--ice)", icon: "TreePalm" },
-  { key: "rooftop", name: "Oodi vaa Kanna, Chaadi vaa Mone!", tag: "Terrace runner · Kochi skyline at night", how: "Tap or Space to jump, tap again in the air to double jump. Clear the gaps, dodge the tanks and AC units, grab the coins.", make: rooftopRush, color: "var(--mint)", icon: "Building2" },
-  { key: "nethaul", name: "Cheenavala Chill", tag: "Fishing · Fort Kochi sunset", how: "Tap or Space to dip the Chinese net when fish swim over it. Karimeen 3, golden fish 10, back-to-back hauls multiply. An empty net or a jellyfish costs a net.", make: netHaul, color: "var(--lime)", icon: "Fish" },
-  { key: "kakka", name: "Kakka Sniper", tag: "Bird shooter · paddy-field sunset", how: "Tap the crows raiding the paddy before they get away (or aim with the arrow keys and fire with Space). Six shots, then a quick reload; back-to-back hits build a combo. Don't hit the parrots or kingfishers. Lose five lives and it's over.", make: kakkaSniper, color: "var(--ice)", icon: "Crosshair" },
-  { key: "drift", name: "Kidilan Drift", tag: "Racer · dodge autos & KSRTC buses", how: "← → or tap the left/right side to switch lanes. Grab the fuel cans, dodge the traffic.", make: neonDrift, color: "var(--ice)", icon: "Car" },
-  { key: "cricket", name: "Six Machine", tag: "Cricket · timing", how: "Hit SWING (or tap the screen, or Space) as the ball reaches the bat. Perfect timing = SIX. Three wickets and you're out.", make: sixMachine, color: "#2dc653", icon: "Target", action: { label: "Swing", key: " " } },
+  { key: "vallam", name: "Vallam Vibe", tag: "Snake-boat race · rhythm", how: "Tap or Space on the drum beat to paddle. Perfect strokes surge the boat. Finish in the top three to reach the next race; last place ends the run.", make: vallamKali, tone: "lime", icon: "Sailboat" },
+  { key: "chayaman", name: "Chaya Man", tag: "Rope swing · Munnar tea hills", how: "Hold (finger, mouse or Space) to fire your rope at the glowing branch, let go to fly. Dodge the bee swarms, grab the chai glasses, and don't drop into the misty valley.", make: chayaMan, tone: "mint", icon: "Wind" },
+  { key: "coconut", name: "Thengu Grind", tag: "Climber · quick reflex", how: "Tap the left or right side (or ← →) to climb on that side of the palm. Dodge the fronds and crows, grab coconuts, and keep climbing before your energy runs out.", make: coconutClimb, tone: "ice", icon: "TreePalm" },
+  { key: "rooftop", name: "Oodi vaa Kanna, Chaadi vaa Mone!", tag: "Terrace runner · Kochi skyline at night", how: "Tap or Space to jump, tap again in the air to double jump. Clear the gaps, dodge the tanks and AC units, grab the coins.", make: rooftopRush, tone: "mint", icon: "Building2" },
+  { key: "nethaul", name: "Cheenavala Chill", tag: "Fishing · Fort Kochi sunset", how: "Tap or Space to dip the Chinese net when fish swim over it. Karimeen 3, golden fish 10, back-to-back hauls multiply. An empty net or a jellyfish costs a net.", make: netHaul, tone: "lime", icon: "Fish" },
+  { key: "kakka", name: "Kakka Sniper", tag: "Bird shooter · paddy-field sunset", how: "Tap the crows raiding the paddy before they get away (or aim with the arrow keys and fire with Space). Six shots, then a quick reload; back-to-back hits build a combo. Don't hit the parrots or kingfishers. Lose five lives and it's over.", make: kakkaSniper, tone: "ice", icon: "Crosshair" },
+  { key: "drift", name: "Kidilan Drift", tag: "Racer · dodge autos & KSRTC buses", how: "← → or tap the left/right side to switch lanes. Grab the fuel cans, dodge the traffic.", make: neonDrift, tone: "ice", icon: "Car" },
+  { key: "cricket", name: "Six Machine", tag: "Cricket · timing", how: "Hit SWING (or tap the screen, or Space) as the ball reaches the bat. Perfect timing = SIX. Three wickets and you're out.", make: sixMachine, tone: "success", icon: "Target", action: { label: "Swing", key: " " } },
+  { key: "pooram", name: "Pooram Panic", tag: "Firework dodge · Thrissur Pooram night", how: "Drag anywhere to steer the parasol (or arrow keys; hold Shift for fine moves). Only its glowing dot can be hit. Brush past sparks to build a graze multiplier and survive the finale every 45 seconds. Three hits and you're out.", make: pooramPanic, tone: "warn", icon: Sparkles, keys: ["w", "s", "Shift"] },
+  { key: "pattam", name: "Pattam Por", tag: "Kite fight · beach at sunset", how: "Hold (finger, mouse or Space) to pull: your kite darts where its nose points. Let go and it spins, so time each pull. Pull through a rival's string to cut it; don't let their kites cross yours. Watch for crows and gusts.", make: pattamPor, tone: "ice", icon: Navigation2 },
+  { key: "thoni", name: "Kadalass Thoni", tag: "Paper boat · monsoon lane", how: "You never touch the boat. Tap the water beside it and the ripple pushes it away (or use the arrow keys). Dodge rocks, slippers, stone steps and drains, and grab the flowers. Three bumps and it sinks.", make: kadalassThoni, tone: "mint", icon: CloudRain, keys: ["w", "s"] },
+  { key: "chaya", name: "Meter Chaya", tag: "Tea pull · chaya kada", how: "Move (drag, mouse or ← →) to keep the stream of tea in the swaying glass. Hold (or Space) to pour from higher: up to 5× points, but the tea lands later. A clean round mops up some spill. Spill too much and you're done.", make: meterChaya, tone: "lime", icon: Coffee },
+  // up to 6 phones: one hosts and shows a code, friends join with it (online.js rooms); or practise against CPU jets
+  { key: "parannu", name: "Parannu Adikkada!", tag: "Jet dogfight · up to 6 phones, join with a code", how: "Drag anywhere to fly: your jet turns toward your thumb (or use the arrow keys). Hold FIRE (or Space) to shoot. Three hits and you're down for two seconds. Hide in clouds, grab x3 for triple shot and + to repair. Most kills in 2 minutes wins.", make: parannuAdikkada, tone: "success", icon: Plane, online: true, action: { label: "Fire", key: " " }, keys: ["w", "s"] },
 ];

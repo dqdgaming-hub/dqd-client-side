@@ -2072,7 +2072,7 @@ a.g-chip:hover { border-color: var(--primary); }
 .wiz-steps li.done button:hover { color: var(--primary-ink); }
 .wiz-steps button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--r-sm); }
 .wiz-dot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 800; background: var(--surface-3); color: var(--text-2); }
-.wiz-steps li.done .wiz-dot { background: var(--mint); color: var(--on-accent); }
+.wiz-steps li.done .wiz-dot { background: var(--mint); color: var(--on-secondary); }
 .wiz-steps li.on .wiz-dot { background: var(--primary); color: var(--on-primary); }
 .wiz-step-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wiz-head { display: grid; gap: 2px; }
@@ -2174,7 +2174,13 @@ a.g-chip:hover { border-color: var(--primary); }
 .arcade-grid { display: grid; gap: 16px; }
 .arcade-cover canvas { position: relative; z-index: 0; }
 .arcade-cover::after { z-index: 0; pointer-events: none; }
-.arcade-badge { z-index: 2 !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.arcade-badge { z-index: 2 !important; box-shadow: 0 0 0 2px rgba(255, 255, 255, .32), 0 6px 18px rgba(0, 0, 0, .35); }
+/* badge colour + its own ink, so the icon stays visible in both themes (mint/lime turn near-black in Paper) */
+.arcade-badge.tone-ice { background: var(--primary); color: var(--on-primary); }
+.arcade-badge.tone-mint { background: var(--secondary); color: var(--on-secondary); }
+.arcade-badge.tone-lime { background: var(--accent); color: var(--on-lime); }
+.arcade-badge.tone-warn { background: var(--warn); color: var(--on-secondary); } /* dark ink on Graphite amber, white on Paper amber */
+.arcade-badge.tone-success { background: var(--success); color: var(--on-primary); }
 .arcade-best { position: absolute; top: 10px; right: 10px; z-index: 2; background: rgba(0, 0, 0, .55); color: #fff; border-color: transparent; backdrop-filter: blur(4px); }
 /* opened game: full screen, Back on the side, stats floating over the canvas */
 .arcade-full { position: fixed; inset: 0; height: 100dvh; z-index: 1000; background: var(--bg); overscroll-behavior: contain; touch-action: none;
@@ -2205,6 +2211,37 @@ a.g-chip:hover { border-color: var(--primary); }
 .arcade-action:focus-visible { outline: 3px solid var(--ice); outline-offset: 3px; }
 @media (max-width: 800px) { .arcade-full.has-action .arcade-how { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 108px); } }
 .arcade-over { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: rgb(var(--scrim) / .6); backdrop-filter: blur(6px); }
+.arcade-result { padding: 28px; text-align: center; min-width: 260px; max-width: min(420px, 100%); }
+.arcade-result, .arcade-lobby-card { background: var(--surface-solid); } /* readable over a moving game */
+.arcade-result-big { font-family: var(--display); font-size: clamp(36px, 11vw, 52px); font-weight: 800; line-height: 1.05; margin: 6px 0 4px; }
+.arcade-result-title { font-size: 22px; margin: 6px 0; }
+.arcade-result-note { margin-top: 10px; font-weight: 700; color: var(--primary-ink); }
+/* two-phone lobby: a sheet over the CPU match (under the Back and sound buttons; centred on roomy screens) */
+.arcade-lobby { z-index: 1; place-items: end center; padding-top: 128px; overflow-y: auto; touch-action: pan-y; background: rgb(var(--scrim) / .3); backdrop-filter: none;
+  user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
+@media (min-width: 700px) and (min-height: 760px) { .arcade-lobby { place-items: center; padding-top: 16px; } }
+.arcade-lobby-card { width: min(420px, 100%); padding: 24px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.arcade-lobby-title { font-size: 30px; margin: 4px 0 6px; }
+.arcade-lobby-how { font-size: 14px; line-height: 1.5; }
+.arcade-lobby-msg { margin: 8px 0 4px; font-size: 14.5px; line-height: 1.5; }
+.arcade-lobby-actions { display: grid; gap: 10px; margin-top: 16px; }
+.arcade-lobby-actions .btn { width: 100%; }
+.arcade-lobby-note { margin-top: 14px; text-align: center; }
+.arcade-lobby form .field { margin-top: 14px; }
+.arcade-code { display: flex; justify-content: center; gap: 8px; margin: 16px 0 4px; }
+.arcade-code span { width: 58px; height: 70px; display: grid; place-items: center; border-radius: var(--r-sm); font-family: var(--display); font-size: 44px; font-weight: 800;
+  color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--primary) 55%, transparent); }
+.arcade-code-input { height: 60px; text-align: center; font-family: var(--display); font-size: 32px; font-weight: 800; letter-spacing: .35em; text-indent: .35em; text-transform: uppercase;
+  user-select: text; -webkit-user-select: text; }
+.arcade-wait { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.arcade-seat { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--line-strong); }
+.arcade-seat.lg { width: 18px; height: 18px; }
+.arcade-roster, .arcade-board { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 6px; text-align: left; }
+.arcade-roster li, .arcade-board li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 14.5px; }
+.arcade-roster li .hint, .arcade-board li .mono { margin-left: auto; }
+.arcade-roster .arcade-roster-free { justify-content: center; background: transparent; border-style: dashed; }
+.arcade-board li.me { border-color: var(--primary); }
 @media (max-width: 560px) { .arcade-stats { left: 112px; } .arcade-stats .pill { font-size: 12.5px; padding: 5px 9px; } }
 
 
