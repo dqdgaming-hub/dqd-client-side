@@ -1274,6 +1274,11 @@ a.g-chip:hover { border-color: var(--primary); }
 .rv-score b { font-family: var(--display); font-size: clamp(56px, 8vw, 96px); line-height: .85; }
 .rv-score small { color: var(--muted); }
 .rv-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rv-review-action { display: flex; gap: 8px; align-items: center; }
+.rv-qr-button { width: var(--btn-h-lg); padding: 0; flex: none; }
+.review-qr { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.review-qr img { display: block; width: min(100%, 240px); aspect-ratio: 1; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); }
+@media (max-width: 480px) { .rv-review-action { width: 100%; } .rv-review-action > .btn:first-child { flex: 1; padding-inline: 16px; } }
 .rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
 .rv-layout > div:last-child { position: sticky; top: 90px; }
 .rv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }

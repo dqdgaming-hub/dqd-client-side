@@ -1,9 +1,9 @@
 import { motion } from "framer-motion";
-import { ExternalLink, MessageCircle, PenLine, Send, Star, UtensilsCrossed } from "lucide-react";
+import { Download, ExternalLink, Info, MessageCircle, PenLine, Send, Star, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MenuBoard } from "../../components/Showcase";
-import { Avatar, Button, Empty, Field, Reveal, SectionHead, Skeleton } from "../../components/ui";
-import { api } from "../../lib/api";
+import { Avatar, Button, Empty, Field, Modal, Reveal, SectionHead, Skeleton } from "../../components/ui";
+import { api, download } from "../../lib/api";
 import { BRAND, CONTACT, whatsappLink } from "../../lib/constants";
 import { useAuth, useSite, useToast } from "../../lib/context";
 import { fmtDate } from "../../lib/format";
@@ -115,8 +115,63 @@ function ReviewForm({ googleUrl }) {
   );
 }
 
+function ReviewsQrModal({ open, onClose }) {
+  const toast = useToast();
+  const [src, setSrc] = useState(null);
+  const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setSrc(null);
+      setError("");
+      return undefined;
+    }
+    let active = true;
+    let objectUrl = null;
+    setSrc(null);
+    setError("");
+    api.get("/reviews/qr", { responseType: "blob" }).then((r) => {
+      objectUrl = URL.createObjectURL(r.data);
+      if (active) setSrc(objectUrl);
+      else URL.revokeObjectURL(objectUrl);
+    }).catch((ex) => {
+      if (!active) return;
+      setError(ex.message);
+      toast.error("We couldn't load the QR code. Please try again.");
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, toast]);
+
+  const savePdf = async () => {
+    setDownloading(true);
+    try {
+      await download("/reviews/qr.pdf", "DQD-reviews-qr.pdf");
+      toast.ok("QR code PDF downloaded");
+    } catch (ex) {
+      toast.error(ex.message);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Share our reviews" subtitle="Let visitors scan this code to open the DQD Reviews page." icon={<Info size={18} />}
+      footer={<Button className="primary" type="button" loading={downloading} onClick={savePdf}><Download size={16} /> Download PDF</Button>}>
+      <div className="review-qr">
+        {src ? <img src={src} alt="QR code that opens the DQD Gaming Hub reviews page" /> : error ? <p className="err" role="alert">{error}</p> : <Skeleton h={240} w={240} r={20} />}
+        {!error && <p className="muted">Scan with your phone camera to visit this page.</p>}
+      </div>
+    </Modal>
+  );
+}
+
 export function ReviewsPage() {
   const [data, setData] = useState(null);
+  const [qrOpen, setQrOpen] = useState(false);
   const { site } = useSite() || {};
   const formRef = useRef(null);
   useEffect(() => { api.get("/reviews").then((r) => setData(r.data)).catch(() => setData({ site: { reviews: [] } })); }, []);
@@ -143,7 +198,10 @@ export function ReviewsPage() {
         </div>
         <div className="rv-actions">
           <a className="btn primary lg" href={googleUrl} target="_blank" rel="noopener noreferrer"><Star size={18} /> Review us on Google <ExternalLink size={15} /></a>
-          <button className="btn lg outline" onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><PenLine size={17} /> Write a review here</button>
+          <div className="rv-review-action">
+            <button className="btn lg outline" onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}><PenLine size={17} /> Write a review here</button>
+            <Button className="lg icon outline rv-qr-button" type="button" onClick={() => setQrOpen(true)} aria-label="Show QR code for this Reviews page" title="Show QR code for this Reviews page"><Info size={18} /></Button>
+          </div>
         </div>
       </div>
 
@@ -163,6 +221,7 @@ export function ReviewsPage() {
         </div>
         <div ref={formRef} style={{ scrollMarginTop: 90 }}><ReviewForm googleUrl={googleUrl} /></div>
       </div>
+      <ReviewsQrModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </section>
   );
 }
