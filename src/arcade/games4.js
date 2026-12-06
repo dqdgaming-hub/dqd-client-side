@@ -1,7 +1,6 @@
 /**
  * Kerala-scene mini games (all drawn on canvas, no images).
  *  VALLAM KALI    — snake-boat race on the backwaters. Paddle on the drum beat: perfect strokes surge the boat.
- *  MUNNAR GLIDE   — paraglide over the tea hills. Tap to lift, thread the gaps between storm clouds and rocks.
  *  COCONUT CLIMB  — climb a coconut palm. Tap the left or right side to climb that side; dodge fronds and crows.
  * api.demo = true runs a self-playing attract mode (used for the live covers on the arcade menu).
  */
@@ -56,13 +55,13 @@ export function vallamKali(g, api) {
     const e = Math.min(sinceLast, toNext);
     const me = boats[ME];
     me.stroke = 1;
-    if (near === judged) { boost -= 30 * S; streak = 0; label = "TOO FAST"; labelT = 0.6; return; }
+    if (near === judged) { boost -= 30 * S; streak = 0; label = "TOO FAST"; labelT = 0.6; api.sfx?.("miss"); return; }
     judged = near;
-    if (e < 0.075) { boost += 95 * S; perfects++; streak++; score += 2; label = "PERFECT"; parts.burst(Math.min(W * 0.9, boatL + 30 * S) - boatL * 0.4, lanesY[ME], "#ffffff", 10, 3 * S); }
-    else if (e < 0.16) { boost += 52 * S; streak++; label = "GOOD"; }
-    else { boost -= 35 * S; streak = 0; label = "OFF BEAT"; }
+    if (e < 0.075) { boost += 95 * S; perfects++; streak++; score += 2; label = "PERFECT"; api.sfx?.("coin"); parts.burst(Math.min(W * 0.9, boatL + 30 * S) - boatL * 0.4, lanesY[ME], "#ffffff", 10, 3 * S); }
+    else if (e < 0.16) { boost += 52 * S; streak++; label = "GOOD"; api.sfx?.("tap"); }
+    else { boost -= 35 * S; streak = 0; label = "OFF BEAT"; api.sfx?.("miss"); }
     labelT = 0.6;
-    if (streak && streak % 10 === 0) call.show(`${streak} STROKES!`, "#7cf5c8");
+    if (streak && streak % 10 === 0) { call.show(`${streak} STROKES!`, "#7cf5c8"); api.sfx?.("level"); }
     report();
   };
   startRace();
@@ -76,13 +75,13 @@ export function vallamKali(g, api) {
       labelT = Math.max(0, labelT - dt);
       phaseT -= dt;
       beatT += dt;
-      if (beatT >= beatI) { beatT -= beatI; beatN++; }
+      if (beatT >= beatI) { beatT -= beatI; beatN++; if (phase === "race") api.sfx?.("drum"); } // the chenda beat to paddle on
       if (demo && phase === "race") {
         const b = boats[ME];
         if (judged < beatN && beatT > rnd(0, 0.05) && beatT < 0.1) tap();
         if (b.x > FINISH * 1.2) startRace();
       }
-      if (phase === "ready") { if (phaseT <= 0) { phase = "race"; call.show("GO!", "#7cf5c8"); } return; }
+      if (phase === "ready") { if (phaseT <= 0) { phase = "race"; call.show("GO!", "#7cf5c8"); api.sfx?.("level"); } return; }
       for (const [i, b] of boats.entries()) {
         b.stroke = Math.max(0, b.stroke - dt * 3);
         if (i === ME) {
@@ -103,8 +102,9 @@ export function vallamKali(g, api) {
           score += pts;
           call.show(pos === 1 ? "1ST PLACE!" : pos === 2 ? "2ND PLACE" : "3RD PLACE", pos === 1 ? "#ffd60a" : "#ffffff");
           if (pos === 1) parts.confetti(W / 2, H * 0.1, W * 0.8, 60);
+          api.sfx?.(pos === 1 ? "fanfare" : "level");
         } else {
-          call.show("LAST PLACE", "#ff5d8f");
+          call.show("LAST PLACE", "#ff5d8f"); api.sfx?.("hurt");
           if (!demo) { dead = true; api.over(score); }
         }
         report();
@@ -228,140 +228,6 @@ function drawSnakeBoat(g, bow, y, L, S, b, stroke, mine, t) {
   g.restore();
 }
 
-/* ───────────────────────── MUNNAR GLIDE ───────────────────────── */
-export function munnarGlide(g, api) {
-  const { W, H, dpr, demo } = api;
-  const S = H / 620;
-  const X = W * 0.28, R = 15 * S;
-  const GRAV = 1150 * S, FLAP = -400 * S;
-  const groundY = H * 0.93;
-  const parts = makeParticles(), call = makeCallout();
-  const ridge = (n, amp, base) => Array.from({ length: n }, (_, i) => base - Math.abs(Math.sin(i * 0.9) * amp + Math.sin(i * 2.3) * amp * 0.4));
-  const far = ridge(24, 90 * S, H * 0.6), near = ridge(24, 60 * S, H * 0.74);
-  const mist = Array.from({ length: 5 }, (_, i) => ({ x: rnd(0, W), y: H * (0.55 + i * 0.07), w: rnd(160, 300) * S, v: rnd(8, 20) * S }));
-  let pl, gates, speed, passed, leaves, t, started, dead, spawnX;
-
-  const reset = () => {
-    pl = { y: H * 0.42, vy: 0 };
-    gates = []; speed = 200 * S; passed = 0; leaves = 0; t = 0; started = !!demo; dead = false; spawnX = W + 60 * S;
-  };
-  const points = () => passed * 10 + leaves * 5;
-  const report = () => api.score(points(), `${passed} gates · ${leaves} leaves`);
-  const addGate = (x) => {
-    const gap = Math.max(165 * S, 245 * S - passed * 3 * S);
-    const gy = clamp((gates.length ? gates[gates.length - 1].gy : H * 0.45) + rnd(-140, 140) * S, H * 0.22 + gap / 2, groundY - gap / 2 - 30 * S);
-    gates.push({ x, gy, gap, w: 72 * S, passed: false, leaf: Math.random() < 0.65, got: false, seed: rnd(0, 6) });
-  };
-  const flap = () => {
-    if (dead) return;
-    started = true;
-    pl.vy = FLAP;
-    parts.burst(X - 8 * S, pl.y + 16 * S, "rgba(255,255,255,.7)", 5, 1.6 * S, 0.01);
-  };
-  const die = () => {
-    if (dead) return;
-    dead = true;
-    call.show("CRASH!", "#ff5d8f");
-    parts.burst(X, pl.y, "#ff5d8f", 20, 4 * S);
-    if (!demo) api.over(points());
-  };
-  reset();
-  report();
-
-  return {
-    input(e) { if (e.type === "tap" || (e.type === "key" && (e.key === " " || e.key === "ArrowUp"))) flap(); },
-    step(dt) {
-      t += dt;
-      parts.step(dt); call.step(dt);
-      for (const m of mist) { m.x -= m.v * dt + (started && !dead ? speed * 0.25 * dt : 0); if (m.x + m.w < 0) m.x = W + m.w; }
-      if (!started) { pl.y = H * 0.42 + Math.sin(t * 2.5) * 8 * S; return; }
-      if (dead) { pl.vy += GRAV * dt; pl.y = Math.min(groundY, pl.y + pl.vy * dt); if (demo && t > 0 && pl.y >= groundY) reset(); return; }
-      speed = Math.min(speed + 3 * S * dt, 300 * S);
-      for (const gt of gates) gt.x -= speed * dt;
-      spawnX -= speed * dt;
-      if (spawnX <= W + 60 * S) { addGate(W + 60 * S); spawnX += 330 * S; }
-      gates = gates.filter((gt) => gt.x + gt.w > -20 * S);
-      if (demo) {
-        const nx = gates.find((gt) => gt.x + gt.w > X - R);
-        const target = nx ? nx.gy + nx.gap * 0.12 : H * 0.45;
-        if (pl.y > target && pl.vy > -60 * S) flap();
-      }
-      pl.vy = Math.min(pl.vy + GRAV * dt, 520 * S);
-      pl.y += pl.vy * dt;
-      if (pl.y < R) { pl.y = R; pl.vy = 0; }
-      if (pl.y + R > groundY) die();
-      for (const gt of gates) {
-        if (X + R * 0.8 > gt.x && X - R * 0.8 < gt.x + gt.w && (pl.y - R * 0.8 < gt.gy - gt.gap / 2 || pl.y + R * 0.8 > gt.gy + gt.gap / 2)) die();
-        if (gt.leaf && !gt.got && Math.hypot(gt.x + gt.w / 2 - X, gt.gy - pl.y) < 30 * S) { gt.got = true; leaves++; parts.burst(X, pl.y, "#7cf5c8", 12, 3 * S, 0.01); }
-        if (!gt.passed && gt.x + gt.w < X) { gt.passed = true; passed++; if (passed % 10 === 0) call.show(`${passed} GATES!`, "#ffd60a"); }
-      }
-      report();
-    },
-    draw() {
-      const sky = g.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#4a9fc9"); sky.addColorStop(0.45, "#bfe4ee"); sky.addColorStop(0.75, "#ffe1b5"); sky.addColorStop(1, "#ffd0a0");
-      g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      const sg = g.createRadialGradient(W * 0.78, H * 0.5, 10 * S, W * 0.78, H * 0.5, 200 * S); sg.addColorStop(0, "rgba(255,240,200,.9)"); sg.addColorStop(1, "transparent");
-      g.fillStyle = sg; g.fillRect(0, 0, W, H);
-      g.fillStyle = "#fff6dc"; g.beginPath(); g.arc(W * 0.78, H * 0.5, 34 * S, 0, 7); g.fill();
-      const drawRidge = (pts, col, factor, stepW) => {
-        const off = (t * speed * factor) % stepW;
-        g.fillStyle = col; g.beginPath(); g.moveTo(0, H);
-        for (let i = 0; i < pts.length + 2; i++) g.lineTo(i * stepW - off, pts[(i + Math.floor(t * speed * factor / stepW)) % pts.length]);
-        g.lineTo(W + stepW, H); g.closePath(); g.fill();
-      };
-      drawRidge(far, "#7fa9b5", 0.08, Math.max(W / 10, 60 * S));
-      drawRidge(near, "#5b9479", 0.18, Math.max(W / 9, 70 * S));
-      // tea-garden hills with contour rows
-      const hy = H * 0.82, off = (t * speed * 0.35) % (240 * S);
-      g.fillStyle = "#3f8f4a"; g.beginPath(); g.moveTo(0, H);
-      for (let x = -off - 240 * S; x < W + 240 * S; x += 240 * S) g.quadraticCurveTo(x + 120 * S, hy - 50 * S, x + 240 * S, hy);
-      g.lineTo(W, H); g.closePath(); g.fill();
-      g.strokeStyle = "rgba(160,220,120,.35)"; g.lineWidth = 3 * S;
-      for (let r = 1; r < 6; r++) { g.beginPath(); for (let x = -off - 240 * S; x < W + 240 * S; x += 240 * S) { g.moveTo(x, hy + r * 14 * S); g.quadraticCurveTo(x + 120 * S, hy - 50 * S + r * 16 * S, x + 240 * S, hy + r * 14 * S); } g.stroke(); }
-      for (const m of mist) { const mg = g.createLinearGradient(m.x, 0, m.x + m.w, 0); mg.addColorStop(0, "rgba(255,255,255,0)"); mg.addColorStop(0.5, "rgba(255,255,255,.45)"); mg.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = mg; g.fillRect(m.x, m.y, m.w, 16 * S); }
-
-      // gates: storm cloud above, rock spire with tea bushes below
-      for (const gt of gates) {
-        const top = gt.gy - gt.gap / 2, bot = gt.gy + gt.gap / 2, cx = gt.x + gt.w / 2;
-        const cg = g.createLinearGradient(0, 0, 0, top); cg.addColorStop(0, "#3b4556"); cg.addColorStop(1, "#5d6a7e");
-        g.fillStyle = cg; g.fillRect(gt.x + 6 * S, 0, gt.w - 12 * S, top - 14 * S);
-        for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(gt.x + (k + 0.5) * (gt.w / 4), top - 14 * S + Math.sin(k * 2 + gt.seed) * 3 * S, 16 * S, 0, 7); g.fill(); }
-        if (Math.sin(t * 7 + gt.seed * 9) > 0.985) { g.strokeStyle = "#fff6a8"; g.lineWidth = 2.5 * S; g.beginPath(); g.moveTo(cx, top); g.lineTo(cx - 8 * S, top + 18 * S); g.lineTo(cx + 4 * S, top + 18 * S); g.lineTo(cx - 6 * S, top + 40 * S); g.stroke(); }
-        const rg = g.createLinearGradient(gt.x, 0, gt.x + gt.w, 0); rg.addColorStop(0, "#6f7b6a"); rg.addColorStop(1, "#4a5548");
-        g.fillStyle = rg; g.beginPath(); g.moveTo(gt.x, groundY + 20 * S); g.lineTo(gt.x + 6 * S, bot + 22 * S); g.lineTo(cx - 6 * S, bot); g.lineTo(cx + 10 * S, bot + 8 * S); g.lineTo(gt.x + gt.w - 4 * S, bot + 30 * S); g.lineTo(gt.x + gt.w, groundY + 20 * S); g.closePath(); g.fill();
-        g.fillStyle = "#2f7d3a";
-        for (let y = bot + 36 * S; y < groundY; y += 22 * S) for (let x = gt.x + 10 * S; x < gt.x + gt.w - 6 * S; x += 16 * S) { g.beginPath(); g.arc(x, y, 7 * S, Math.PI, 0); g.fill(); }
-        if (gt.leaf && !gt.got) {
-          const ly = gt.gy + Math.sin(t * 3 + gt.seed) * 6 * S;
-          g.save(); g.translate(cx, ly); g.rotate(0.6); g.shadowColor = "#7cf5c8"; g.shadowBlur = 14 * S;
-          g.fillStyle = "#4cc96a"; g.beginPath(); g.ellipse(0, 0, 11 * S, 6 * S, 0, 0, 7); g.fill();
-          g.strokeStyle = "#1f6b33"; g.lineWidth = 1.2 * S; g.beginPath(); g.moveTo(-10 * S, 0); g.lineTo(10 * S, 0); g.stroke(); g.restore();
-        }
-      }
-      g.fillStyle = "#2f6e3a"; g.fillRect(0, groundY, W, H - groundY);
-      // paraglider
-      g.save(); g.translate(X, pl.y); g.rotate(clamp(pl.vy / (900 * S), -0.35, 0.5));
-      const cw = 46 * S;
-      for (let i = 0; i < 6; i++) {
-        const a0 = Math.PI + (i / 6) * Math.PI, a1 = Math.PI + ((i + 1) / 6) * Math.PI;
-        g.fillStyle = i % 2 ? "#ffd60a" : "#ff5d8f";
-        g.beginPath(); g.moveTo(Math.cos(a0) * cw, Math.sin(a0) * 22 * S - 30 * S); g.lineTo(Math.cos(a1) * cw, Math.sin(a1) * 22 * S - 30 * S);
-        g.lineTo(Math.cos(a1) * cw * 0.9, Math.sin(a1) * 14 * S - 30 * S); g.lineTo(Math.cos(a0) * cw * 0.9, Math.sin(a0) * 14 * S - 30 * S); g.closePath(); g.fill();
-      }
-      g.strokeStyle = "rgba(40,40,40,.6)"; g.lineWidth = 1 * S;
-      for (const k of [-1, -0.5, 0.5, 1]) { g.beginPath(); g.moveTo(k * cw * 0.9, -32 * S); g.lineTo(0, 2 * S); g.stroke(); }
-      g.fillStyle = "#1f3b57"; g.beginPath(); g.roundRect(-5 * S, 0, 10 * S, 14 * S, 4 * S); g.fill();
-      g.fillStyle = "#e0ac69"; g.beginPath(); g.arc(0, -3 * S, 5 * S, 0, 7); g.fill();
-      g.fillStyle = "#e63946"; g.beginPath(); g.arc(0, -4 * S, 5.3 * S, Math.PI, 0); g.fill();
-      g.restore();
-      parts.draw(g, dpr);
-      call.draw(g, W, H, dpr);
-      if (!demo && !started) hint(g, W, H * 0.62, dpr, "Tap / Space to lift. Fly through the gaps, grab the tea leaves.");
-    },
-  };
-}
-
 /* ───────────────────────── COCONUT CLIMB ───────────────────────── */
 export function coconutClimb(g, api) {
   const { W, H, dpr, demo } = api;
@@ -386,7 +252,7 @@ export function coconutClimb(g, api) {
   const die = (why) => {
     if (dead) return;
     dead = true; deadT = 0;
-    call.show(why, "#ff5d8f");
+    call.show(why, "#ff5d8f"); api.sfx?.("crash");
     parts.burst(CX + (side === "L" ? -1 : 1) * TW, CY - 20 * S, "#ffffff", 18, 4 * S);
     if (!demo) api.over(points());
   };
@@ -397,11 +263,12 @@ export function coconutClimb(g, api) {
     step++;
     anim = 1;
     energy = Math.min(1, energy + 0.055);
+    api.sfx?.("step");
     const sg = seg(step);
-    if (sg.nut === side && sg.haz !== side) { sg.nut = null; nuts++; parts.burst(CX + (side === "L" ? -1 : 1) * TW * 0.9, CY - 20 * S, "#8bc34a", 12, 3 * S); }
+    if (sg.nut === side && sg.haz !== side) { sg.nut = null; nuts++; parts.burst(CX + (side === "L" ? -1 : 1) * TW * 0.9, CY - 20 * S, "#8bc34a", 12, 3 * S); api.sfx?.("coin"); }
     report();
     if (sg.haz === side) { die(sg.kind === "crow" ? "PECKED!" : "WHACKED!"); return; }
-    if (step % 50 === 0) call.show(`${step} m!`, "#ffd60a");
+    if (step % 50 === 0) { call.show(`${step} m!`, "#ffd60a"); api.sfx?.("level"); }
   };
   reset();
   report();

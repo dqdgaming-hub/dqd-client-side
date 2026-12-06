@@ -2,7 +2,6 @@
  * Scenic mini games (all drawn on canvas, no images).
  *  ROOFTOP RUSH     — night run across Kochi rooftops under the metro line. Tap to jump, tap again for a double jump.
  *  NET HAUL         — Fort Kochi Chinese fishing net at sunset. Dip the net when fish swim over it; skip the jellyfish.
- *  FIREWORK FRENZY  — temple-festival fireworks. Burst rockets among the lanterns and set off chain reactions.
  * api.demo = true runs a self-playing attract mode (used for the live covers on the arcade menu).
  */
 import { clamp, hint, lerp, makeCallout, makeParticles, rnd } from "./kit";
@@ -69,14 +68,14 @@ export function rooftopRush(g, api) {
     if (dead) return;
     dead = true; deadT = 0;
     pl.vy = -300 * S;
-    call.show(why, "#ff5d8f");
+    call.show(why, "#ff5d8f"); api.sfx?.("crash");
     parts.burst(PX, pl.y - PH / 2, "#29AAE4", 26, 5 * S);
     if (!demo) api.over(points());
   };
   const jump = () => {
     if (dead) return;
-    if (pl.ground || airT < 0.09) { pl.vy = -JUMP; pl.ground = false; pl.jumps = 1; airT = 1; parts.burst(PX, pl.y, "rgba(255,255,255,.6)", 8, 2 * S); }
-    else if (pl.jumps < 2) { pl.vy = -DJUMP; pl.jumps = 2; pl.spin = 1; parts.burst(PX, pl.y - PH / 2, "#7cf5c8", 16, 3.5 * S, 0.02); }
+    if (pl.ground || airT < 0.09) { pl.vy = -JUMP; pl.ground = false; pl.jumps = 1; airT = 1; parts.burst(PX, pl.y, "rgba(255,255,255,.6)", 8, 2 * S); api.sfx?.("jump"); }
+    else if (pl.jumps < 2) { pl.vy = -DJUMP; pl.jumps = 2; pl.spin = 1; parts.burst(PX, pl.y - PH / 2, "#7cf5c8", 16, 3.5 * S, 0.02); api.sfx?.("jump2"); }
   };
   reset();
   report();
@@ -142,10 +141,10 @@ export function rooftopRush(g, api) {
       }
       if (!pl.ground) airT += dt;
       for (const c of coinList) {
-        if (Math.hypot(c.x - PX, c.y - (pl.y - PH / 2)) < 30 * S) { c.got = true; coins++; parts.burst(c.x, c.y, "#ffd60a", 10, 3 * S, 0.02); if (coins % 10 === 0) call.show(`${coins} COINS!`, "#ffd60a"); }
+        if (Math.hypot(c.x - PX, c.y - (pl.y - PH / 2)) < 30 * S) { c.got = true; coins++; parts.burst(c.x, c.y, "#ffd60a", 10, 3 * S, 0.02); api.sfx?.(coins % 10 === 0 ? "level" : "coin"); if (coins % 10 === 0) call.show(`${coins} COINS!`, "#ffd60a"); }
       }
       if (pl.y > H + 60 * S) die("TOO FAR!");
-      if (Math.floor(dist / (40 * S)) >= shown + 250) { shown += 250; call.show(`${shown} m`, "#7cf5c8"); }
+      if (Math.floor(dist / (40 * S)) >= shown + 250) { shown += 250; call.show(`${shown} m`, "#7cf5c8"); api.sfx?.("level"); }
       report();
     },
     draw() {
@@ -279,14 +278,14 @@ export function netHaul(g, api) {
     const k = FISH[kind];
     fish.push({ kind, dir, x: dir > 0 ? -40 * S : W + 40 * S, y: rnd(sea + 35 * S, lowY - 18 * S), v: rnd(70, 120) * S * k.speed * (1 + Math.min(1.2, hauls * 0.04)), p: rnd(0, 6) });
   };
-  const dip = () => { if (!dead && net.phase === "up") { net.phase = "down"; net.p = 0; } };
+  const dip = () => { if (!dead && net.phase === "up") { net.phase = "down"; net.p = 0; api.sfx?.("whoosh"); } };
   const resolve = () => {
     const got = net.catch;
     const good = got.filter((f) => !FISH[f.kind].bad);
     const bad = got.some((f) => FISH[f.kind].bad);
     hauls++;
-    if (bad) { if (!demo) lives--; combo = 0; call.show("JELLYFISH!", "#ff5d8f"); }
-    else if (!good.length) { if (!demo) lives--; combo = 0; call.show("EMPTY NET", "rgba(255,255,255,.85)"); }
+    if (bad) { if (!demo) lives--; combo = 0; call.show("JELLYFISH!", "#ff5d8f"); api.sfx?.("hurt"); }
+    else if (!good.length) { if (!demo) lives--; combo = 0; call.show("EMPTY NET", "rgba(255,255,255,.85)"); api.sfx?.("miss"); }
     if (good.length) {
       combo = bad ? 0 : combo + 1;
       const mult = Math.max(1, Math.min(combo, 5));
@@ -298,6 +297,7 @@ export function netHaul(g, api) {
         else call.show(`+${pts}`, "#ffffff");
       }
       for (const f of good) parts.burst(f.x, f.y, f.kind === "gold" ? "#ffd60a" : "#bfefff", 12, 3 * S);
+      if (!bad) api.sfx?.(good.some((f) => f.kind === "gold") ? "fanfare" : good.length >= 3 ? "level" : "coin");
     }
     net.catch = [];
     report();
@@ -326,7 +326,7 @@ export function netHaul(g, api) {
         if (net.p >= 1) {
           net.catch = fish.filter((f) => !f.caught && inZone(f) && f.y < lowY + 4 * S);
           for (const f of net.catch) { f.caught = true; f.ox = f.x - netX; f.oy = rnd(-6, 10) * S; }
-          parts.burst(netX, sea, "rgba(220,245,255,.8)", 14, 3 * S);
+          parts.burst(netX, sea, "rgba(220,245,255,.8)", 14, 3 * S); api.sfx?.("splash");
           net.phase = "lift"; net.p = 0;
         }
       } else if (net.phase === "lift") {
@@ -436,187 +436,5 @@ function drawFish(g, f, S, t) {
     g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.ellipse(0, -s * 0.12, s * 0.7, s * 0.12, 0, 0, 7); g.fill();
   }
   g.fillStyle = "#0b1320"; g.beginPath(); g.arc(s * 0.55, -s * 0.1, Math.max(1.5 * S, s * 0.1), 0, 7); g.fill();
-  g.restore();
-}
-
-/* ───────────────────────── FIREWORK FRENZY ───────────────────────── */
-const SPARK = ["#ffd60a", "#ff5d8f", "#7cf5c8", "#29AAE4", "#c77dff", "#ff9f1c", "#ffffff"];
-
-export function fireworkFrenzy(g, api) {
-  const { W, H, dpr, demo } = api;
-  const S = H / 620;
-  const ground = H * 0.86;
-  const pads = [W * 0.18, W * 0.5, W * 0.82];
-  const call = makeCallout();
-  const stars = Array.from({ length: 80 }, () => ({ x: rnd(0, W), y: rnd(0, H * 0.6), s: rnd(0.5, 1.6), p: rnd(0, 6) }));
-  const heads = Array.from({ length: Math.ceil(W / (14 * S)) }, (_, i) => ({ x: i * 14 * S + rnd(-3, 3) * S, h: rnd(10, 18) * S, p: rnd(0, 6) }));
-  let lanterns = [], rockets = [], bursts = [], sparks = [], smoke = [];
-  let score = 0, misses = 0, t = 0, spawnT = 0.4, dead = false, cool = 0, popped = 0, demoT = 1;
-  const MAX_MISS = 5;
-
-  const report = () => api.score(score, `${MAX_MISS - misses} lives`);
-  const spawn = () => {
-    const gold = Math.random() < 0.1;
-    lanterns.push({ x: rnd(W * 0.08, W * 0.92), y: ground + 20 * S, vy: -rnd(48, 78) * S * (1 + Math.min(1.2, popped / 120)), r: (gold ? 17 : 14) * S, hue: gold ? "#ffd60a" : pick(["#ff7b54", "#ff5d8f", "#ffb347", "#f25f5c"]), gold, w: rnd(0, 6) });
-  };
-  const launch = (tx, ty) => {
-    if (dead || cool > 0) return;
-    cool = 0.28;
-    ty = Math.min(ty, ground - 40 * S);
-    const px = pads.reduce((a, b) => (Math.abs(b - tx) < Math.abs(a - tx) ? b : a));
-    rockets.push({ x: px, y: ground, sx: px, sy: ground, tx, ty, p: 0, col: pick(SPARK), trail: [] });
-  };
-  const boom = (x, y, col, size, depth) => {
-    bursts.push({ x, y, r: 0, max: size, t: 0, col, depth });
-    const n = 46 + size / S / 3;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + rnd(-0.05, 0.05), sp = rnd(0.55, 1) * size * 2.6;
-      sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col: Math.random() < 0.2 ? "#ffffff" : col, tw: Math.random() < 0.3 });
-    }
-    smoke.push({ x, y, r: size * 1.4, a: 0.18 });
-  };
-  report();
-
-  return {
-    input(e) {
-      if (e.type === "tap") launch(e.x, e.y);
-      if (e.type === "key" && e.key === " ") { const tgt = lanterns.reduce((a, l) => (!a || l.y < a.y ? l : a), null); if (tgt) launch(tgt.x, tgt.y - tgt.vy * 0.45); }
-    },
-    step(dt) {
-      t += dt; cool = Math.max(0, cool - dt);
-      call.step(dt);
-      spawnT -= dt;
-      if (spawnT <= 0) { spawn(); if (Math.random() < 0.35) spawn(); spawnT = Math.max(0.35, 1.25 - popped / 90) * rnd(0.7, 1.3); }
-      for (const l of lanterns) { l.y += l.vy * dt; l.w += dt * 2; l.x += Math.sin(l.w) * 14 * S * dt; }
-      for (const l of lanterns) if (l.y < -l.r * 2 && !l.gone) { l.gone = true; if (!demo && !dead) { misses++; call.show("MISSED!", "#ff5d8f"); report(); if (misses >= MAX_MISS) { dead = true; api.over(score); } } }
-      lanterns = lanterns.filter((l) => !l.gone);
-      if (demo) {
-        demoT -= dt;
-        if (demoT <= 0 && lanterns.length) {
-          const best = lanterns.filter((l) => l.y < ground - 60 * S).reduce((a, l) => { const n = lanterns.filter((o) => Math.hypot(o.x - l.x, o.y - l.y) < 90 * S).length; return !a || n > a.n ? { l, n } : a; }, null);
-          if (best) { launch(best.l.x, best.l.y + best.l.vy * 0.45); demoT = rnd(0.6, 1.1); }
-        }
-      }
-      for (const r of rockets) {
-        r.p += dt / 0.45;
-        const k = ease(Math.min(1, r.p));
-        r.x = lerp(r.sx, r.tx, k); r.y = lerp(r.sy, r.ty, k);
-        r.trail.push([r.x, r.y]); if (r.trail.length > 12) r.trail.shift();
-        if (r.p >= 1) { r.done = true; boom(r.tx, r.ty, r.col, 70 * S, 1); }
-      }
-      rockets = rockets.filter((r) => !r.done);
-      const chainBy = {};
-      for (const b of bursts) {
-        b.t += dt;
-        b.r = b.max * ease(Math.min(1, b.t / 0.45));
-        if (b.t < 0.6) for (const l of lanterns) {
-          if (!l.hit && Math.hypot(l.x - b.x, l.y - b.y) < b.r + l.r) {
-            l.hit = true;
-            popped++;
-            const pts = 10 * b.depth * (l.gold ? 5 : 1);
-            score += pts;
-            chainBy[b.depth + 1] = (chainBy[b.depth + 1] || 0) + 1;
-            boom(l.x, l.y, l.gold ? "#ffd60a" : l.hue, (l.gold ? 95 : 55) * S, b.depth + 1);
-          }
-        }
-      }
-      const deepest = Math.max(0, ...Object.keys(chainBy).map(Number));
-      if (deepest >= 4) call.show(`CHAIN x${deepest - 1}!`, "#ffd60a");
-      if (lanterns.some((l) => l.hit && l.gold)) call.show("GOLDEN LANTERN!", "#ffd60a");
-      lanterns = lanterns.filter((l) => !l.hit);
-      bursts = bursts.filter((b) => b.t < 1);
-      for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= Math.exp(-2.2 * dt); s.vy = s.vy * Math.exp(-2.2 * dt) + 60 * S * dt; s.life -= dt * 0.85; }
-      sparks = sparks.filter((s) => s.life > 0);
-      for (const m of smoke) { m.a -= dt * 0.05; m.y -= 6 * S * dt; m.r += 8 * S * dt; }
-      smoke = smoke.filter((m) => m.a > 0);
-      if (Object.keys(chainBy).length) report();
-    },
-    draw() {
-      const sky = g.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#050817"); sky.addColorStop(0.6, "#1a1240"); sky.addColorStop(1, "#40214a");
-      g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      for (const s of stars) { g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.7 + s.p); g.fillStyle = "#fff"; g.fillRect(s.x, s.y, s.s * dpr, s.s * dpr); }
-      g.globalAlpha = 1;
-      for (const m of smoke) { const sg = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); sg.addColorStop(0, `rgba(180,170,210,${m.a})`); sg.addColorStop(1, "transparent"); g.fillStyle = sg; g.fillRect(m.x - m.r, m.y - m.r, m.r * 2, m.r * 2); }
-
-      // temple gopuram + festival elephants
-      drawTemple(g, W / 2, ground, S, t);
-      drawElephant(g, W * 0.2, ground, S, 1, t);
-      drawElephant(g, W * 0.8, ground, S, -1, t + 1);
-
-      // lanterns
-      for (const l of lanterns) {
-        g.save(); g.translate(l.x, l.y); g.rotate(Math.sin(l.w) * 0.12);
-        const lg = g.createRadialGradient(0, 0, 0, 0, 0, l.r * 2.4); lg.addColorStop(0, l.gold ? "rgba(255,214,10,.5)" : "rgba(255,160,90,.35)"); lg.addColorStop(1, "transparent");
-        g.fillStyle = lg; g.fillRect(-l.r * 2.4, -l.r * 2.4, l.r * 4.8, l.r * 4.8);
-        g.fillStyle = l.hue; g.beginPath(); g.ellipse(0, 0, l.r * 0.85, l.r, 0, 0, 7); g.fill();
-        g.fillStyle = "rgba(255,240,200,.55)"; g.beginPath(); g.ellipse(0, l.r * 0.15, l.r * 0.4, l.r * 0.55, 0, 0, 7); g.fill();
-        g.strokeStyle = "rgba(80,30,20,.35)"; g.lineWidth = 1.2 * S;
-        for (const k of [-0.45, 0, 0.45]) { g.beginPath(); g.ellipse(0, 0, l.r * 0.85 * Math.abs(k || 0.02), l.r, 0, 0, 7); g.stroke(); }
-        g.fillStyle = "#3a1c14"; g.fillRect(-l.r * 0.45, -l.r - 3 * S, l.r * 0.9, 4 * S); g.fillRect(-l.r * 0.35, l.r - 1 * S, l.r * 0.7, 4 * S);
-        g.restore();
-      }
-      // rockets
-      g.save(); g.globalCompositeOperation = "lighter";
-      for (const r of rockets) {
-        r.trail.forEach(([x, y], i) => { g.globalAlpha = i / r.trail.length; g.fillStyle = "#ffcf7a"; g.beginPath(); g.arc(x, y, (1 + i / 4) * S, 0, 7); g.fill(); });
-        g.globalAlpha = 1; g.fillStyle = "#fff"; g.beginPath(); g.arc(r.x, r.y, 3 * S, 0, 7); g.fill();
-      }
-      for (const b of bursts) { g.globalAlpha = Math.max(0, 0.35 * (1 - b.t)); g.strokeStyle = b.col; g.lineWidth = 3 * S; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.stroke(); }
-      for (const s of sparks) {
-        g.globalAlpha = Math.max(0, s.tw ? s.life * (0.5 + 0.5 * Math.sin(t * 40 + s.x)) : s.life);
-        g.strokeStyle = s.col; g.lineWidth = 2.2 * S; g.lineCap = "round";
-        g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * 0.035, s.y - s.vy * 0.035); g.stroke();
-      }
-      g.restore();
-      // crowd + launch pads
-      g.fillStyle = "#0b0816"; g.fillRect(0, ground + 12 * S, W, H);
-      for (const h of heads) { const b = Math.max(0, Math.sin(t * 3 + h.p)) * 3 * S; g.beginPath(); g.arc(h.x, ground + 14 * S - h.h - b, 6 * S, 0, 7); g.fill(); g.fillRect(h.x - 7 * S, ground + 14 * S - h.h - b, 14 * S, h.h + b); }
-      for (const p of pads) { g.fillStyle = "#3a2a4f"; g.beginPath(); g.roundRect(p - 14 * S, ground - 4 * S, 28 * S, 12 * S, 4 * S); g.fill(); g.fillStyle = cool > 0 ? "#6b5a80" : "#ffd60a"; g.fillRect(p - 2 * S, ground - 12 * S, 4 * S, 8 * S); }
-      call.draw(g, W, H, dpr);
-      if (!demo && t < 4) hint(g, W, H * 0.45, dpr, "Tap near the lanterns to burst fireworks · chains score more");
-    },
-  };
-}
-
-function drawTemple(g, cx, base, S, t) {
-  g.fillStyle = "#120c22";
-  const tiers = 5;
-  for (let i = 0; i < tiers; i++) {
-    const w = (190 - i * 30) * S, h = 26 * S;
-    g.fillRect(cx - w / 2, base - (i + 1) * h - 30 * S, w, h + 1);
-  }
-  g.fillRect(cx - 110 * S, base - 30 * S, 220 * S, 42 * S);
-  g.beginPath(); g.moveTo(cx - 14 * S, base - tiers * 26 * S - 30 * S); g.lineTo(cx, base - tiers * 26 * S - 52 * S); g.lineTo(cx + 14 * S, base - tiers * 26 * S - 30 * S); g.fill();
-  // oil lamps along the tiers
-  for (let i = 0; i < tiers; i++) {
-    const w = (190 - i * 30) * S;
-    for (let x = -w / 2 + 8 * S; x < w / 2; x += 16 * S) {
-      g.fillStyle = `rgba(255,190,90,${0.55 + 0.35 * Math.sin(t * 6 + x + i)})`;
-      g.beginPath(); g.arc(cx + x, base - (i + 1) * 26 * S - 30 * S + 4 * S, 1.8 * S, 0, 7); g.fill();
-    }
-  }
-  g.fillStyle = "rgba(255,180,80,.25)"; g.beginPath(); g.roundRect(cx - 16 * S, base - 26 * S, 32 * S, 38 * S, [14 * S, 14 * S, 0, 0]); g.fill();
-}
-
-function drawElephant(g, x, base, S, dir, t) {
-  g.save(); g.translate(x, base); g.scale(dir * S, S);
-  g.fillStyle = "#1a1328";
-  g.beginPath(); g.ellipse(0, -48, 44, 30, 0, 0, 7); g.fill();               // body
-  for (const lx of [-30, -12, 14, 30]) g.fillRect(lx - 7, -30, 14, 42);    // legs
-  g.beginPath(); g.ellipse(40, -66, 22, 24, 0, 0, 7); g.fill();            // head
-  g.lineWidth = 10; g.strokeStyle = "#1a1328"; g.lineCap = "round";
-  g.beginPath(); g.moveTo(54, -58); g.quadraticCurveTo(66 + Math.sin(t * 1.5) * 4, -30, 58, -8); g.stroke(); // trunk
-  // nettipattam (gold caparison) on the forehead
-  g.fillStyle = "#d4a017"; g.beginPath(); g.moveTo(30, -86); g.lineTo(58, -86); g.lineTo(46, -40); g.closePath(); g.fill();
-  g.fillStyle = "#ff5d8f"; for (const [cx, cy] of [[38, -80], [50, -80], [44, -68], [44, -56]]) { g.beginPath(); g.arc(cx, cy, 2.6, 0, 7); g.fill(); }
-  // rider + muthukuda (festival umbrella)
-  g.fillStyle = "#1a1328"; g.fillRect(-4, -96, 8, 20); g.beginPath(); g.arc(0, -100, 5, 0, 7); g.fill();
-  g.strokeStyle = "#2a2040"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(4, -100); g.lineTo(6, -132); g.stroke();
-  const tw = Math.sin(t * 1.2) * 0.08;
-  g.save(); g.translate(6, -132); g.rotate(tw);
-  g.fillStyle = dir > 0 ? "#e63946" : "#7b2cbf"; g.beginPath(); g.arc(0, 0, 26, Math.PI, 0); g.fill();
-  g.fillStyle = "#ffd60a"; for (let a = Math.PI; a <= Math.PI * 2 + 0.01; a += Math.PI / 8) { g.beginPath(); g.arc(Math.cos(a) * 26, Math.sin(a) * 26 + 3, 2.4, 0, 7); g.fill(); }
-  g.restore();
   g.restore();
 }

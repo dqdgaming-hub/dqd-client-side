@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Play, RotateCcw, Trophy } from "lucide-react";
+import { ArrowLeft, Play, RotateCcw, Trophy, Volume2, VolumeX, Zap } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { iconFor } from "../components/icons";
 import { GAMES } from "./games";
+import * as sound from "./sound";
 
 const best = {
   get: (k) => { try { return Number(localStorage.getItem(`dqd-best-${k}`)) || 0; } catch { return 0; } },
@@ -55,6 +56,7 @@ function GameStage({ game, onExit }) {
   const shell = useRef(null);
   const wrap = useRef(null);
   const canvas = useRef(null);
+  const instRef = useRef(null);
   const [score, setScore] = useState(0);
   const [extra, setExtra] = useState("");
   const [over, setOver] = useState(null);
@@ -62,6 +64,26 @@ function GameStage({ game, onExit }) {
   const [hi, setHi] = useState(best.get(game.key));
   const [size, setSize] = useState("");
   const [howOpen, setHowOpen] = useState(true);
+  const [audio, setAudio] = useState(sound.soundOn);
+  const toggleAudio = () => { const v = !audio; setAudio(v); sound.setSoundOn(v); };
+
+  // Sound: opening the game was a tap, so audio may start now; any later tap or key wakes it if the browser held it back.
+  // It pauses while the tab is hidden and stops when the game closes.
+  useEffect(() => {
+    sound.unlock();
+    const wake = () => sound.unlock();
+    const vis = () => (document.hidden ? sound.pause() : sound.unlock());
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+      document.removeEventListener("visibilitychange", vis);
+      sound.stopMusic();
+      sound.pause();
+    };
+  }, []);
 
   const start = useCallback(() => { setOver(null); setScore(0); setExtra(""); setRound((r) => r + 1); }, []);
 
@@ -110,17 +132,22 @@ function GameStage({ game, onExit }) {
     const g = cv.getContext("2d");
     let ended = false;
     setScore(0); setExtra("");
+    sound.startMusic(game.key);
     const inst = game.make(g, {
       W: cv.width, H: cv.height, dpr,
       score: (s, x) => { setScore(s); if (x) setExtra(x); },
+      sfx: sound.sfx,
       over: (s) => {
         if (ended) return;
         ended = true;
         const b = best.get(game.key);
+        sound.stopMusic();
+        setTimeout(() => sound.sfx(s > b ? "record" : "over"), 450);
         if (s > b) { best.set(game.key, s); setHi(s); }
         setTimeout(() => setOver({ score: s, record: s > b }), 650);
       },
     });
+    instRef.current = inst;
     let raf, last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.033, (now - last) / 1000);
@@ -133,22 +160,45 @@ function GameStage({ game, onExit }) {
     const toLocal = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr }; };
     const down = (e) => { e.preventDefault(); inst.input({ type: "tap", ...toLocal(e) }); };
     const move = (e) => inst.input({ type: "move", ...toLocal(e) });
+    const GAME_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "d"];
     const key = (e) => {
-      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "a", "d"].includes(e.key)) { e.preventDefault(); inst.input({ type: "key", key: e.key }); }
+      if (GAME_KEYS.includes(e.key)) { e.preventDefault(); inst.input({ type: "key", key: e.key, repeat: e.repeat }); }
       if (e.key === "Escape") onExit();
     };
+    // "release" (finger/mouse lifted or key let go) is for hold-to-act games; the others ignore it
+    const up = (e) => inst.input({ type: "release", ...toLocal(e) });
+    const keyUp = (e) => { if (GAME_KEYS.includes(e.key)) inst.input({ type: "release", key: e.key }); };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
     window.addEventListener("keydown", key);
-    return () => { cancelAnimationFrame(raf); cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move); window.removeEventListener("keydown", key); };
+    window.addEventListener("keyup", keyUp);
+    return () => {
+      instRef.current = null; cancelAnimationFrame(raf); sound.stopMusic();
+      cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      window.removeEventListener("keydown", key); window.removeEventListener("keyup", keyUp);
+    };
   }, [game, round, size, onExit]);
 
   return createPortal(
-    <div ref={shell} className="arcade-full" role="dialog" aria-modal="true" aria-label={game.name}>
+    <div ref={shell} className={`arcade-full${game.action ? " has-action" : ""}`} role="dialog" aria-modal="true" aria-label={game.name}>
       <div ref={wrap} className="arcade-full-stage">
         <canvas key={`${round}-${size}`} ref={canvas} aria-label={`${game.name} game`} />
       </div>
       <button type="button" className="arcade-back" onClick={onExit} aria-label="Back to all games"><ArrowLeft size={20} /><span>Back</span></button>
+      <button type="button" className="arcade-sound" onClick={toggleAudio} aria-pressed={audio} aria-label={audio ? "Turn sound off" : "Turn sound on"} title={audio ? "Sound on" : "Sound off"}>
+        {audio ? <Volume2 size={20} /> : <VolumeX size={20} />}
+      </button>
+      {game.action && !over && (
+        // fires on press (not release) so timing games feel instant; Enter works too, Space is handled by the window listener
+        <button type="button" className="arcade-action" aria-label={game.action.label}
+          onPointerDown={(e) => { e.preventDefault(); instRef.current?.input({ type: "key", key: game.action.key }); }}
+          onClick={(e) => { if (e.detail === 0) instRef.current?.input({ type: "key", key: game.action.key }); }}>
+          <Zap size={26} /><span>{game.action.label}</span>
+        </button>
+      )}
       <div className="arcade-stats">
         <span className="pill">Score <b className="mono">{score}</b></span>
         {extra && <span className="pill arcade-extra">{extra}</span>}
@@ -195,7 +245,6 @@ export default function Arcade({ compact }) {
             <div className="arcade-cover" style={{ height: compact ? 130 : 180 }}>
               <LiveCover game={g} height={compact ? 130 : 180} />
               <span className="arcade-badge" style={{ background: g.color, color: "#0b1e28" }}><I size={18} /></span>
-              {g.fresh && <span className="pill lime arcade-new">NEW</span>}
               <span className="pill arcade-best"><Trophy size={11} /> Best {best.get(g.key)}</span>
             </div>
             <div style={{ padding: 16 }}>

@@ -3,7 +3,7 @@ import { ArrowLeft, Box, CalendarCheck, Eye, Layers3, Map as MapIcon, Radio, Rot
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ThemeToggle } from "../../components/Layout";
-import { Logo } from "../../components/ui";
+import { FallbackImg, fallbackImage, Logo } from "../../components/ui";
 import FloorPlan2D from "../../live/FloorPlan2D";
 import { STATIONS, VIEWS, ZONE_FILTERS } from "../../live/layout";
 import { fmtDuration, isService, matchesFilter, MODE_LABEL, overallText, sessionSeconds, STATUS, statusLabel, summarize } from "../../live/logic";
@@ -89,7 +89,7 @@ function StationCard({ s, now, onClose, member }) {
         {s.frozen && <span className="lv-chip" style={{ "--st": STATUS.maintenance.color }}><Wrench size={11} /> FROZEN</span>}
         {s.booked && <span className="lv-chip" style={{ "--st": "#29AAE4" }}><Ticket size={11} /> BOOKED ONLINE</span>}
       </div>
-      {busy && s.game?.image && <img className="lv-cover" src={s.game.image} alt={`${s.game.title} cover`} loading="lazy" />}
+      {busy && s.game && <FallbackImg className="lv-cover" src={s.game.image} fallback={fallbackImage("game", s.game)} alt={`${s.game.title} cover`} loading="lazy" />}
       <dl className="lv-dl">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {!isService(s) && s.status === "available" && <Link className="btn primary block" to={bookLink(s, member)}><CalendarCheck size={16} /> Book this</Link>}
     </div>

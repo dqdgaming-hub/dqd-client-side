@@ -6,10 +6,11 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { CONTACT, LIMITS, BOOKING_MAX_PLAYERS } from "../lib/constants";
 import { useSite, useToast, useAuth } from "../lib/context";
-import { clean, fmtDate, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
+import { clean, fmtDate, fmtHours, fmtTime, inr, isoDate, KIND_LABEL } from "../lib/format";
 import { emailFromGoogleCredential, visitorContext } from "../lib/visitor";
 import { Button, Field, Info, ItemArt, LucideIcon, Segmented } from "../components/ui";
 import WhatsAppSend from "../components/WhatsAppSend";
+import StepWizard from "./StepWizard";
 
 
 function Step({ n, title, info, children, done }) {
@@ -261,10 +262,14 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
   const nav = useNavigate();
   const [customer, setCustomer] = useState({});
   const [autoApprove, setAutoApprove] = useState(true);
+  const [finalTotal, setFinalTotal] = useState(""); // staff only: final price after a discount ("" = calculated total)
   const [quote, setQuote] = useState(null);
   const [quoteErr, setQuoteErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // Staff "New booking" and the player's "Book a session" (no item given): one step at a time instead of one long scrolling form.
+  const wizard = mode !== "guest" && !initialItem;
+  const [wStep, setWStep] = useState("type");
   const top = useRef(null);
   // after picking from a long list, bring the next steps into view instead of leaving the page scrolled far down
   const pick = (it) => {
@@ -345,7 +350,10 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
     return () => clearTimeout(t);
   }, [item, kind, date, time, effHours, players]);
 
-  const ready = item && date && time && quote?.available;
+  useEffect(() => { setFinalTotal(""); setFieldErrors((x) => (x.final_total ? { ...x, final_total: undefined } : x)); }, [quote?.total]);
+  const finalNum = finalTotal === "" ? null : Number(finalTotal);
+  const finalBad = mode === "admin" && quote && finalNum !== null && (Number.isNaN(finalNum) || finalNum < 0 || finalNum > Number(quote.total));
+  const ready = item && date && time && quote?.available && !finalBad;
 
   const { user: me, setUser: setMe } = useAuth() || {};
   const [usePoints, setUsePoints] = useState(false);
@@ -372,7 +380,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
             setFieldErrors({ guest_name: customer.guest_name ? undefined : "Enter the guest's name, or pick an existing customer.", guest_phone: customer.guest_phone ? undefined : "Enter the guest's mobile number." });
             return;
           }
-          r = await api.post("/admin/bookings", { ...payload, user_id: customer.user?.id, whatsapp_phone: customer.user && !customer.user.phone ? customer.whatsapp_phone : undefined, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
+          r = await api.post("/admin/bookings", { ...payload, final_total: finalNum !== null && finalNum !== Number(quote.total) ? finalNum : undefined, user_id: customer.user?.id, whatsapp_phone: customer.user && !customer.user.phone ? customer.whatsapp_phone : undefined, guest_name: customer.guest_name, guest_phone: customer.guest_phone, guest_email: customer.guest_email, auto_approve: autoApprove });
         } else {
           r = await api.post("/me/bookings", { ...payload, use_points: usePoints && claimPts > 0 });
           if (r.data.points_redeemed) api.get("/auth/me").then((x) => setMe?.(x.data)).catch(() => {});
@@ -386,7 +394,7 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
       const fe = Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
       setFieldErrors(fe);
       // Messages for fields shown on this form sit next to them; anything else (date, time, players…) is a toast.
-      const shown = ["phone", "email", "guest_name", "guest_phone", "guest_email", "whatsapp_phone"];
+      const shown = ["phone", "email", "guest_name", "guest_phone", "guest_email", "whatsapp_phone", "final_total"];
       if (!Object.keys(fe).some((k) => shown.includes(k))) toast.error(e.message);
     } finally {
       setBusy(false);
@@ -433,6 +441,184 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
     );
   }
 
+  const playersBlock = <Counter value={players} max={Math.max(1, maxPlayers)} onChange={setPlayers} />;
+  const playersInfo = kind === "combo" ? `This pack covers up to ${maxPlayers} players.` : kind === "event" ? `${item?.seats_left} seats left · up to ${BOOKING_MAX_PLAYERS} per booking.` : kind === "space" ? `Groups of up to ${BOOKING_MAX_PLAYERS} — the whole room is yours.` : `Groups of up to ${BOOKING_MAX_PLAYERS}. Price is per player; bigger groups take turns on the controllers.`;
+  const dateBlock = !item ? null : fixedDate ? (
+    <div className="chip on" style={{ display: "inline-block" }}>
+      <div className="small">{fmtDate(item.date, { weekday: "short" })}</div>
+      <div className="big">{new Date(item.date + "T00:00").getDate()}</div>
+      <div className="small">{fmtDate(item.date, { month: "short" })}</div>
+    </div>
+  ) : (
+    <div className="chips">
+      {days.map((d, i) => {
+        const v = isoDate(d);
+        return (
+          <motion.button whileTap={{ scale: 0.94 }} type="button" key={v} className={`chip ${date === v ? "on" : ""}`} onClick={() => { setDate(v); setTime(null); setCustom(false); }}>
+            <div className="small">{i === 0 ? "Today" : i === 1 ? "Tmrw" : d.toLocaleDateString("en-IN", { weekday: "short" })}</div>
+            <div className="big">{d.getDate()}</div>
+            <div className="small">{d.toLocaleDateString("en-IN", { month: "short" })}</div>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+  // Lengths: the game's prices by length (e.g. 30 min, 1 hr, 2 hrs) plus every whole hour up to the limit.
+  const tierPrices = kind === "game" ? (item?.duration_prices || []) : [];
+  const lengthOptions = [...new Set([...tierPrices.map((p) => p.minutes / 60), ...Array.from({ length: maxHours }, (_, i) => i + 1)])]
+    .filter((h) => h <= maxHours).sort((a, b) => a - b);
+  const hoursBlock = (
+    <div className="chips">
+      {lengthOptions.map((h) => {
+        const tier = tierPrices.find((p) => p.minutes === h * 60);
+        return (
+          <button type="button" key={h} className={`chip time-chip ${hours === h ? "on" : ""}`} onClick={() => setHours(h)}>
+            <Hourglass size={13} style={{ verticalAlign: -2 }} /> {fmtHours(h)}{tier && <small className="chip-price"> · {inr(tier.price)}</small>}
+          </button>
+        );
+      })}
+    </div>
+  );
+  const timeBlock = (
+    <>
+      {!slots ? <div className="row wrap">{[1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ width: 92, height: 46 }} />)}</div> : (
+        <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>
+          {slots.map((s) => (
+            <motion.button whileTap={{ scale: 0.94 }} type="button" key={s.time} disabled={!s.available} title={s.past ? "Already passed" : !s.available ? "Fully booked" : ""}
+              className={`chip time-chip ${!s.available ? "off" : ""} ${time === s.time && !custom ? "on" : ""}`} onClick={() => { setCustom(false); setTime(s.time); if (wizard) setWStep("confirm"); }}>
+              {s.happy_hour && s.available && <span className="tag">-{s.happy_hour}%</span>}
+              {fmtTime(s.time)}
+            </motion.button>
+          ))}
+          {!fixedDate && (
+            <button type="button" className={`chip time-chip ${custom ? "on" : ""}`} onClick={() => { setCustom(true); setTime(null); }}><Clock size={13} style={{ verticalAlign: -2 }} /> Custom</button>
+          )}
+        </div>
+      )}
+      {slots && !slots.length && <p className="muted">No times on this day. Go back and pick another date.</p>}
+      {custom && (
+        <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="row" style={{ marginTop: 10, maxWidth: 300 }}>
+          <input type="time" className="input" step={300} value={time || ""} onChange={(e) => setTime(e.target.value)} aria-label="Custom start time" />
+        </motion.div>
+      )}
+    </>
+  );
+  const namesBlock = (
+    <div className="stack" style={{ gap: 8 }}>
+      {names.map((p, i) => (
+        <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} className="row">
+          <span className="pill" style={{ minWidth: 34, justifyContent: "center" }}>{i + 1}</span>
+          <input className="input" placeholder={i === 0 ? (mode === "admin" ? "Customer name" : "Your name") : `Player ${i + 1} name`} value={p.name} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+          <input className="input hide-sm" style={{ maxWidth: 190 }} placeholder="Mobile (optional)" inputMode="tel" value={p.phone} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
+        </motion.div>
+      ))}
+    </div>
+  );
+  const approveBlock = mode === "admin" && (
+    <label className="check" style={{ marginTop: 14 }}><input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} /> Approve now and email the ticket <Info>Leave on for walk-ins and phone bookings you've already confirmed.</Info></label>
+  );
+  const summaryCard = item && time && (
+    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="card" style={{ marginTop: 18, padding: 18, background: "var(--surface-2)" }}>
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <div>
+          <div className="eyebrow">{KIND_LABEL[kind]}</div>
+          <div style={{ fontWeight: 750, fontSize: 17 }}>{clean(item.title || item.name)}</div>
+          <div className="muted row wrap" style={{ fontSize: 13.5, gap: 12, marginTop: 4 }}>
+            <span><CalendarDays size={13} style={{ verticalAlign: -2 }} /> {fmtDate(date)}</span>
+            <span><Clock size={13} style={{ verticalAlign: -2 }} /> {fmtTime(time)} · {fmtHours(effHours)}</span>
+            <span><Users size={13} style={{ verticalAlign: -2 }} /> {players}</span>
+          </div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          {quote ? (
+            <>
+              {Number(quote.discount) > 0 && <div className="pill lime" style={{ marginBottom: 4 }}><Sparkles size={12} /> You save {inr(quote.discount)}</div>}
+              <div style={{ fontFamily: "var(--display)", fontSize: 30, fontWeight: 800 }}>{inr(finalNum !== null && !finalBad ? finalNum : quote.total)}</div>
+              {(kind === "game" || kind === "event") && players > 0 && <div className="hint">{inr(Number(quote.subtotal) / players)} per player × {players}</div>}
+              <div className="hint">Pay at the venue</div>
+            </>
+          ) : quoteErr ? <span className="err">{quoteErr}</span> : <div className="skeleton" style={{ width: 110, height: 36 }} />}
+        </div>
+      </div>
+      {mode === "admin" && quote && (
+        <div className="final-price">
+          <Field label="Final price (₹)" info="Calculated from the price, players and any happy-hour or birthday discount. Lower it here to give a discount; leave it empty to charge the calculated total."
+            error={finalBad ? `Enter an amount from ₹0 to ${inr(quote.total)}.` : fieldErrors.final_total}>
+            <div className="input-wrap"><span className="final-price-cur">₹</span>
+              <input className="input" type="number" min="0" max={Number(quote.total)} step="1" inputMode="decimal" placeholder={String(Number(quote.total))} value={finalTotal}
+                aria-invalid={finalBad || !!fieldErrors.final_total} onChange={(e) => setFinalTotal(e.target.value)} />
+            </div>
+          </Field>
+          {finalNum !== null && !finalBad && finalNum < Number(quote.total) && <span className="pill lime"><Sparkles size={12} /> Staff discount {inr(Number(quote.total) - finalNum)}</span>}
+        </div>
+      )}
+      {canClaim && (
+        <label className="check" style={{ marginTop: 12, padding: "10px 12px", borderRadius: 14, background: "var(--mint-soft)", width: "100%" }}>
+          <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} disabled={!claimPts} />
+          <span><b>Claim my points</b> — {claimPts ? `use ${claimPts} of your ${me.loyalty_points} points for ${inr(claimPts * pointValue)} off` : `this booking is too small to use ${claimMin} points`}</span>
+        </label>
+      )}
+      {quote?.lines?.some((l) => l.birthday) && (
+        <div className="bday-applied"><Cake size={16} /> <span><b>Birthday treat applied</b> — {inr(quote.lines.find((l) => l.birthday).discount)} off. Happy birthday!</span></div>
+      )}
+      {quote?.lines?.length > 1 && (
+        <details style={{ marginTop: 10 }}>
+          <summary className="hint" style={{ cursor: "pointer" }}>Price breakdown</summary>
+          <div className="stack" style={{ gap: 4, marginTop: 8, fontSize: 13.5 }}>
+            {quote.lines.map((l, i) => l.birthday ? (
+              <div key={i} className="row between" style={{ color: "var(--primary-ink)" }}><span><Cake size={13} style={{ verticalAlign: -2 }} /> {l.label}</span><span>−{inr(l.discount)}</span></div>
+            ) : (
+              <div key={i} className="row between"><span className="muted">{l.label} · {inr(l.rate)}{kind === "game" ? ` × ${l.players}` : ""}{l.happy_hour ? ` · ${l.happy_hour}` : ""}</span><span>{Number(l.discount) > 0 && <s className="muted">{inr(l.amount)}</s>} {inr(l.amount - l.discount)}</span></div>
+            ))}
+          </div>
+        </details>
+      )}
+      {mode !== "guest" && (
+        <p className="hint" style={{ marginTop: 12 }}><PhoneCall size={12} style={{ verticalAlign: -1 }} /> Once the order is placed, make a call to <b>{site?.phone || CONTACT.phone}</b> and confirm your booking slot.</p>
+      )}
+      <Button className={`${mode === "guest" ? "whatsapp" : "primary"} lg block`} style={{ marginTop: 14 }} loading={busy} disabled={!ready} onClick={submit}>
+        {mode === "guest" ? <><MessageCircle size={18} /> Book on WhatsApp</> : mode === "admin" ? <><Check size={18} /> Create booking</> : <><Check size={18} /> Confirm booking</>}
+      </Button>
+    </motion.div>
+  );
+
+  if (wizard) {
+    const custOk = !!(customer.user || (customer.guest_name?.trim() && customer.guest_phone?.trim()));
+    const steps = [
+      ...(mode === "admin" ? [{ key: "customer", label: "Customer", title: "Who is this booking for?", ready: custOk,
+        render: () => <CustomerPicker value={customer} onChange={(v) => { setCustomer(v); setFieldErrors({}); }} errors={fieldErrors} /> }] : []),
+      { key: "when", label: "Date", title: fixedDate ? "Players" : "Players, date and length", ready: !!date,
+        render: () => (
+          <div className="stack" style={{ gap: 16 }}>
+            <div><div className="wiz-label">{kind === "space" ? "People" : "Players"} <Info>{playersInfo}</Info></div>{playersBlock}</div>
+            <div><div className="wiz-label">{fixedDate ? "Event date" : "Date"}</div>{dateBlock}</div>
+            {needsHours && <div><div className="wiz-label">How long? <Info>Longer sessions are priced hour by hour — happy-hour discounts apply automatically.</Info></div>{hoursBlock}</div>}
+          </div>
+        ) },
+      { key: "time", label: "Time", title: fixedDate ? "Event time" : "Pick a start time", ready: !!time, auto: !custom && !fixedDate,
+        render: () => <>{!fixedDate && <p className="hint" style={{ marginBottom: 10 }}>Faded times are taken. Tap a time to continue, or “Custom” for any minute.</p>}{timeBlock}</> },
+      { key: "confirm", label: "Confirm", title: mode === "admin" ? "Check and create" : "Check and confirm",
+        render: () => (
+          <div>
+            <details className="wiz-names">
+              <summary>Player names <span className="hint">(optional)</span></summary>
+              <div style={{ marginTop: 10 }}>{namesBlock}</div>
+            </details>
+            {approveBlock}
+            {summaryCard}
+          </div>
+        ) },
+    ];
+    const picked = [
+      item && clean(item.title || item.name),
+      customer.user?.full_name || customer.guest_name,
+      date && `${players} player${players > 1 ? "s" : ""}`,
+      date && fmtDate(date, { weekday: "short", day: "numeric", month: "short" }),
+      time && `${fmtTime(time)} · ${fmtHours(effHours)}`,
+    ];
+    return <StepWizard kind={kind} setKind={setKind} item={item} onPick={setItem} catalog={catalog} steps={steps} step={wStep} setStep={setWStep} picked={picked} inPage={mode !== "admin"} />;
+  }
+
   return (
     <div ref={top} style={{ scrollMarginTop: 80 }}>
       {!initialItem && (
@@ -448,79 +634,30 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
                 <CustomerPicker value={customer} onChange={(v) => { setCustomer(v); setFieldErrors({}); }} errors={fieldErrors} />
               </Step>
             )}
-            <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={kind === "combo" ? `This pack covers up to ${maxPlayers} players.` : kind === "event" ? `${item.seats_left} seats left · up to ${BOOKING_MAX_PLAYERS} per booking.` : kind === "space" ? `Groups of up to ${BOOKING_MAX_PLAYERS} — the whole room is yours.` : `Groups of up to ${BOOKING_MAX_PLAYERS}. Price is per player; bigger groups take turns on the controllers.`}>
-              <Counter value={players} max={Math.max(1, maxPlayers)} onChange={setPlayers} />
+            <Step n={initialItem ? 1 : 2} title={kind === "space" ? "How many people?" : "How many players?"} done info={playersInfo}>
+              {playersBlock}
             </Step>
 
             <Step n={initialItem ? 2 : 3} title={fixedDate ? "Event date" : "Pick a date"} done={!!date}>
-              {fixedDate ? (
-                <div className="chip on" style={{ display: "inline-block" }}>
-                  <div className="small">{fmtDate(item.date, { weekday: "short" })}</div>
-                  <div className="big">{new Date(item.date + "T00:00").getDate()}</div>
-                  <div className="small">{fmtDate(item.date, { month: "short" })}</div>
-                </div>
-              ) : (
-                <div className="chips">
-                  {days.map((d, i) => {
-                    const v = isoDate(d);
-                    return (
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" key={v} className={`chip ${date === v ? "on" : ""}`} onClick={() => { setDate(v); setTime(null); setCustom(false); }}>
-                        <div className="small">{i === 0 ? "Today" : i === 1 ? "Tmrw" : d.toLocaleDateString("en-IN", { weekday: "short" })}</div>
-                        <div className="big">{d.getDate()}</div>
-                        <div className="small">{d.toLocaleDateString("en-IN", { month: "short" })}</div>
-                      </motion.button>
-                    );
-                  })}
-                </div>
-              )}
+              {dateBlock}
             </Step>
 
             {needsHours && (
               <Step n={initialItem ? 3 : 4} title="How long?" done info="Longer sessions are priced hour by hour — happy-hour discounts apply automatically.">
-                <div className="chips">
-                  {Array.from({ length: maxHours }, (_, i) => i + 1).map((h) => (
-                    <button type="button" key={h} className={`chip time-chip ${hours === h ? "on" : ""}`} onClick={() => setHours(h)}><Hourglass size={13} style={{ verticalAlign: -2 }} /> {h} hr{h > 1 ? "s" : ""}</button>
-                  ))}
-                </div>
+                {hoursBlock}
               </Step>
             )}
 
             {date && (
               <Step n={initialItem ? (needsHours ? 4 : 3) : needsHours ? 5 : 4} title={fixedDate ? "Event time" : "Pick a start time"} done={!!time}
                 info={fixedDate ? null : "Faded times are taken. Tap “Custom” to start at any minute, e.g. 4:30 PM."}>
-                {!slots ? <div className="row">{[1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" style={{ width: 92, height: 46 }} />)}</div> : (
-                  <div className="chips" style={{ flexWrap: "wrap", overflow: "visible" }}>
-                    {slots.map((s) => (
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" key={s.time} disabled={!s.available} title={s.past ? "Already passed" : !s.available ? "Fully booked" : ""}
-                        className={`chip time-chip ${!s.available ? "off" : ""} ${time === s.time && !custom ? "on" : ""}`} onClick={() => { setCustom(false); setTime(s.time); }}>
-                        {s.happy_hour && s.available && <span className="tag">-{s.happy_hour}%</span>}
-                        {fmtTime(s.time)}
-                      </motion.button>
-                    ))}
-                    {!fixedDate && (
-                      <button type="button" className={`chip time-chip ${custom ? "on" : ""}`} onClick={() => { setCustom(true); setTime(null); }}><Clock size={13} style={{ verticalAlign: -2 }} /> Custom</button>
-                    )}
-                  </div>
-                )}
-                {custom && (
-                  <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="row" style={{ marginTop: 10, maxWidth: 300 }}>
-                    <input type="time" className="input" step={300} value={time || ""} onChange={(e) => setTime(e.target.value)} aria-label="Custom start time" />
-                  </motion.div>
-                )}
+                {timeBlock}
               </Step>
             )}
 
             {time && mode !== "guest" && (
               <Step n={<Users size={13} />} title="Player names" done={names.some((n) => n.name.trim())} info="Optional, but helps us set up your screen and greet everyone by name. Mobile numbers are optional.">
-                <div className="stack" style={{ gap: 8 }}>
-                  {names.map((p, i) => (
-                    <motion.div key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} className="row">
-                      <span className="pill" style={{ minWidth: 34, justifyContent: "center" }}>{i + 1}</span>
-                      <input className="input" placeholder={i === 0 ? (mode === "admin" ? "Customer name" : "Your name") : `Player ${i + 1} name`} value={p.name} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                      <input className="input hide-sm" style={{ maxWidth: 190 }} placeholder="Mobile (optional)" inputMode="tel" value={p.phone} onChange={(e) => setNames((n) => n.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
-                    </motion.div>
-                  ))}
-                </div>
+                {namesBlock}
               </Step>
             )}
 
@@ -539,64 +676,10 @@ export default function BookingFlow({ mode = "member", kind: initialKind = "game
               </Step>
             )}
 
-            {mode === "admin" && time && (
-              <label className="check" style={{ marginTop: 14 }}><input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} /> Approve now and email the ticket <Info>Leave on for walk-ins and phone bookings you've already confirmed.</Info></label>
-            )}
+            {time && approveBlock}
 
             {/* summary */}
-            <AnimatePresence>
-              {time && (
-                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="card" style={{ marginTop: 18, padding: 18, background: "var(--surface-2)" }}>
-                  <div className="row between wrap" style={{ gap: 8 }}>
-                    <div>
-                      <div className="eyebrow">{KIND_LABEL[kind]}</div>
-                      <div style={{ fontWeight: 750, fontSize: 17 }}>{clean(item.title || item.name)}</div>
-                      <div className="muted row wrap" style={{ fontSize: 13.5, gap: 12, marginTop: 4 }}>
-                        <span><CalendarDays size={13} style={{ verticalAlign: -2 }} /> {fmtDate(date)}</span>
-                        <span><Clock size={13} style={{ verticalAlign: -2 }} /> {fmtTime(time)} · {effHours}h</span>
-                        <span><Users size={13} style={{ verticalAlign: -2 }} /> {players}</span>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: "right" }}>
-                      {quote ? (
-                        <>
-                          {Number(quote.discount) > 0 && <div className="pill lime" style={{ marginBottom: 4 }}><Sparkles size={12} /> You save {inr(quote.discount)}</div>}
-                          <div style={{ fontFamily: "var(--display)", fontSize: 30, fontWeight: 800 }}>{inr(quote.total)}</div>
-                          <div className="hint">Pay at the venue</div>
-                        </>
-                      ) : quoteErr ? <span className="err">{quoteErr}</span> : <div className="skeleton" style={{ width: 110, height: 36 }} />}
-                    </div>
-                  </div>
-                  {canClaim && (
-                    <label className="check" style={{ marginTop: 12, padding: "10px 12px", borderRadius: 14, background: "var(--mint-soft)", width: "100%" }}>
-                      <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} disabled={!claimPts} />
-                      <span><b>Claim my points</b> — {claimPts ? `use ${claimPts} of your ${me.loyalty_points} points for ${inr(claimPts * pointValue)} off` : `this booking is too small to use ${claimMin} points`}</span>
-                    </label>
-                  )}
-                  {quote?.lines?.some((l) => l.birthday) && (
-                    <div className="bday-applied"><Cake size={16} /> <span><b>Birthday treat applied</b> — {inr(quote.lines.find((l) => l.birthday).discount)} off. Happy birthday!</span></div>
-                  )}
-                  {quote?.lines?.length > 1 && (
-                    <details style={{ marginTop: 10 }}>
-                      <summary className="hint" style={{ cursor: "pointer" }}>Price breakdown</summary>
-                      <div className="stack" style={{ gap: 4, marginTop: 8, fontSize: 13.5 }}>
-                        {quote.lines.map((l, i) => l.birthday ? (
-                          <div key={i} className="row between" style={{ color: "var(--primary-ink)" }}><span><Cake size={13} style={{ verticalAlign: -2 }} /> {l.label}</span><span>−{inr(l.discount)}</span></div>
-                        ) : (
-                          <div key={i} className="row between"><span className="muted">{l.label} · {inr(l.rate)}{kind === "game" ? ` × ${l.players}` : ""}{l.happy_hour ? ` · ${l.happy_hour}` : ""}</span><span>{Number(l.discount) > 0 && <s className="muted">{inr(l.amount)}</s>} {inr(l.amount - l.discount)}</span></div>
-                        ))}
-                      </div>
-                    </details>
-                  )}
-                  {mode !== "guest" && (
-                    <p className="hint" style={{ marginTop: 12 }}><PhoneCall size={12} style={{ verticalAlign: -1 }} /> Once the order is placed, make a call to <b>{site?.phone || CONTACT.phone}</b> and confirm your booking slot.</p>
-                  )}
-                  <Button className={`${mode === "guest" ? "whatsapp" : "primary"} lg block`} style={{ marginTop: 14 }} loading={busy} disabled={!ready} onClick={submit}>
-                    {mode === "guest" ? <><MessageCircle size={18} /> Book on WhatsApp</> : mode === "admin" ? <><Check size={18} /> Create booking</> : <><Check size={18} /> Confirm booking</>}
-                  </Button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <AnimatePresence>{summaryCard}</AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>

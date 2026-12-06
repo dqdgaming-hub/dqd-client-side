@@ -9,7 +9,7 @@ import { openHours } from "../lib/format";
 import { trackVisit } from "../lib/visitor";
 import { openConsentSettings } from "../lib/consent";
 import { SocialLinks } from "./Social";
-import { Logo } from "./ui";
+import { Avatar, Logo } from "./ui";
 
 /** Graphite backdrop with static topographic contour lines (one SVG mask, no per-frame work). */
 export function Ambient() {
@@ -83,9 +83,15 @@ export function MobileMenu({ open, onClose }) {
             ))}
           </motion.ul>
           <motion.div className="m-menu-foot" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.35 }}>
-            <Link className="btn primary lg block" to={user ? dashPath(user) : "/login"} onClick={onClose}>
-              {user ? <><LayoutDashboard size={18} /> Open dashboard</> : <><LogIn size={18} /> Sign in / Create account</>}
-            </Link>
+            {user ? (
+              <Link className="m-menu-user" to={dashPath(user)} onClick={onClose}>
+                <Avatar user={user} size={44} />
+                <span className="m-menu-user-text"><b>{user.full_name || user.first_name || "My account"}</b><small>{user.role === "user" ? "Open my dashboard" : "Open the admin console"}</small></span>
+                <LayoutDashboard size={18} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link className="btn primary lg block" to="/login" onClick={onClose}><LogIn size={18} /> Sign in / Create account</Link>
+            )}
             <div className="m-menu-meta">
               <span>Open daily {openHours(site, HOURS)}</span>
               <SocialLinks site={site} />
@@ -120,7 +126,7 @@ function Navbar() {
             ))}
           </div>
           <div className="nav-actions">
-            <ThemeToggle />
+            <span className="nav-theme"><ThemeToggle /></span>
             {user ? (
               <Link className="btn primary sm nav-cta" to={dashPath(user)}><LayoutDashboard size={15} /> Dashboard</Link>
             ) : (

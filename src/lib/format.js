@@ -80,3 +80,12 @@ export function openStatus(site, now = new Date()) {
   const later = o < c ? h < o : h >= c && h < o;
   return { state: "later", label: `Opens ${later ? "today" : "tomorrow"} at ${fmtHour(o)}`, short: `Opens ${fmtHour(o)}`, detail: later ? `today · till ${fmtHour(c)}` : `tomorrow · ${fmtHour(o)} – ${fmtHour(c)}` };
 }
+
+/** Session length: 30 -> "30 min", 60 -> "1 hr", 90 -> "1 hr 30 min", 120 -> "2 hrs". */
+export function fmtMinutes(min) {
+  const total = Math.round(Number(min) || 0);
+  const h = Math.floor(total / 60), m = total % 60;
+  return [h ? `${h} hr${h > 1 && !m ? "s" : ""}` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min";
+}
+/** Same, from hours (0.5 -> "30 min"). */
+export const fmtHours = (h) => fmtMinutes(Number(h) * 60);

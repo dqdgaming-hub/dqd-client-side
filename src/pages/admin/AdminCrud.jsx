@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
-import { Ban, CheckCircle2, KeyRound, Lock, Pencil, Plus, Radio, Search, ShieldCheck, Snowflake, Trash2, Unlock, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, CheckCircle2, Crown, KeyRound, Lock, Pencil, Plus, Radio, Search, ShieldCheck, ShieldMinus, ShieldPlus, Snowflake, Trash2, Unlock, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Avatar, Button, Empty, Field, ImagePicker, ItemArt, LucideIcon, Modal, Segmented, Skeleton, StatusPill } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useAuth, useToast } from "../../lib/context";
-import { clean, DAYS, fmtDate, fmtDateTime, fmtTime, hourLabel, inr } from "../../lib/format";
+import { clean, DAYS, fmtDate, fmtDateTime, fmtMinutes, fmtTime, inr } from "../../lib/format";
 import { useSeo } from "../../lib/seo";
 import PersonDetail from "./PersonDetail";
 
@@ -77,35 +77,45 @@ function TagsInput({ value = [], onChange, placeholder }) {
   );
 }
 
-function HourRates({ value = [], onChange, base }) {
-  const add = () => { const used = value.map((r) => r.hour); const h = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].find((x) => !used.includes(x)) ?? 10; onChange([...value, { hour: h, rate: base || "" }]); };
+const durLabel = fmtMinutes;
+const DURATIONS = Array.from({ length: 12 }, (_, i) => (i + 1) * 30); // 30 min … 6 hrs
+
+/** Price per player for each session length (30 min ₹60, 1 hr ₹100, 2 hrs ₹160 …). */
+function DurationPrices({ value = [], onChange, base }) {
+  const add = () => {
+    const used = value.map((r) => Number(r.minutes));
+    const next = [60, 30, 120, 90, 180, ...DURATIONS].find((m) => !used.includes(m));
+    if (next) onChange([...value, { minutes: next, price: next === 60 && base ? base : "" }].sort((a, b) => a.minutes - b.minutes));
+  };
   return (
     <div className="stack" style={{ gap: 8 }}>
       {value.map((r, i) => (
         <motion.div key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} className="row">
-          <Select className="select" style={{ width: 150 }} value={r.hour} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, hour: Number(e.target.value) } : x)))}>
-            {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)} – {hourLabel((h + 1) % 24)}</option>)}
+          <Select className="select" style={{ width: 150 }} value={r.minutes} aria-label="Session length"
+            onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, minutes: Number(e.target.value) } : x)))}>
+            {DURATIONS.map((m) => <option key={m} value={m} disabled={m !== Number(r.minutes) && value.some((x) => Number(x.minutes) === m)}>{durLabel(m)}</option>)}
           </Select>
-          <div className="input-wrap" style={{ flex: 1 }}><span style={{ position: "absolute", left: 14, top: 12, color: "var(--muted)" }}>₹</span><input className="input" style={{ paddingLeft: 30 }} type="number" min="0" step="1" value={r.rate} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)))} /></div>
-          <button type="button" className="btn icon ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove rate"><X size={16} /></button>
+          <div className="input-wrap" style={{ flex: 1 }}><span style={{ position: "absolute", left: 14, top: 12, color: "var(--muted)" }}>₹</span><input className="input" style={{ paddingLeft: 30 }} type="number" min="0" step="1" placeholder="Price per player" aria-label={`Price for ${durLabel(r.minutes)}`} value={r.price} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} /></div>
+          <button type="button" className="btn icon ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove price"><X size={16} /></button>
         </motion.div>
       ))}
-      <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={add}><Plus size={14} /> Add hourly rate</button>
+      {value.length < DURATIONS.length && <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} onClick={add}><Plus size={14} /> Add a price</button>}
+      {value.length > 0 && <p className="hint" style={{ margin: 0 }}>Lengths you don't list are priced by combining these (3 hrs = 2 hrs + 1 hr), or at the default rate per hour.</p>}
     </div>
   );
 }
 
-function Widget({ f, form, set }) {
+function Widget({ f, form, set, onPicked }) {
   const v = form[f.key];
   switch (f.type) {
     case "textarea": return <textarea className="textarea" value={v ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />;
     case "number": case "money": return <input className="input" type="number" min={f.min ?? 0} step={f.type === "money" ? "1" : "1"} value={v ?? ""} placeholder={f.placeholder} onChange={(e) => set(f.key, e.target.value)} />;
     case "select": return <Select className="select" value={v ?? ""} onChange={(e) => set(f.key, e.target.value)}>{f.options.map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select>;
-    case "categories": return <CategoryPick value={v} onChange={(x) => set(f.key, x)} />;
+    case "categories": return <CategoryPick value={v} onChange={(x) => { set(f.key, x); onPicked?.(); }} />;
     case "games": return <MultiPick value={v || []} onChange={(x) => set(f.key, x)} source="games" />;
     case "days": return <DaysPick value={v || []} onChange={(x) => set(f.key, x)} />;
     case "tags": return <TagsInput value={v || []} onChange={(x) => set(f.key, x)} placeholder={f.placeholder} />;
-    case "hourRates": return <HourRates value={v || []} onChange={(x) => set(f.key, x)} base={form.default_rate} />;
+    case "durationPrices": return <DurationPrices value={v || []} onChange={(x) => set(f.key, x)} base={form.default_rate} />;
     case "time": return <input className="input" type="time" value={(v || "").slice(0, 5)} onChange={(e) => set(f.key, e.target.value)} />;
     case "date": return <input className="input" type="date" value={v || ""} onChange={(e) => set(f.key, e.target.value)} />;
     case "check": return <label className="check"><input type="checkbox" checked={!!v} onChange={(e) => set(f.key, e.target.checked)} /> {f.checkLabel}</label>;
@@ -138,25 +148,34 @@ export function CrudPage({ cfg }) {
   const [removeImage, setRemoveImage] = useState(false);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(0);
+  const [reached, setReached] = useState(0);
   const toast = useToast();
   useSeo({ title: cfg.title, noindex: true });
   const load = useCallback(() => api.get(cfg.endpoint, { params: { q } }).then((r) => setRows(r.data)).catch(() => setRows([])), [cfg.endpoint, q]);
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
   const open = (row) => {
-    setErrors({}); setImage(null); setRemoveImage(false);
+    setErrors({}); setImage(null); setRemoveImage(false); setStep(0); setReached(row ? 99 : 0);
     setForm(row ? cfg.fromRow(row) : { ...cfg.defaults });
     setEdit(row || "new");
   };
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const save = async (e) => {
-    e.preventDefault(); setBusy(true); setErrors({});
+    e.preventDefault();
+    if (steps) { // check every step's required fields, and open the first step with a gap
+      const gap = steps.findIndex((st) => missing(st.fields).length);
+      if (gap >= 0) { flagMissing(steps[gap].fields); setStep(gap); return; }
+    }
+    setBusy(true); setErrors({});
     try {
       const fd = toFormData(form, cfg.fields, image, removeImage);
       if (edit === "new") await api.post(cfg.endpoint, fd); else await api.patch(`${cfg.endpoint}/${edit.id}`, fd);
       toast.ok(`${cfg.noun} saved`); setEdit(null); load();
     } catch (ex) {
-      setErrors(Object.fromEntries(Object.entries(ex.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])));
+      const fe = Object.fromEntries(Object.entries(ex.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setErrors(fe);
+      if (steps) { const at = steps.findIndex((st) => st.fields.some((f) => fe[f.key])); if (at >= 0) setStep(at); }
       toast.error(ex.message);
     } finally { setBusy(false); }
   };
@@ -166,6 +185,23 @@ export function CrudPage({ cfg }) {
     try { await api.delete(`${cfg.endpoint}/${row.id}`); toast.ok("Deleted"); load(); } catch (ex) { toast.error(ex.message); }
   };
   const visible = cfg.fields.filter((f) => !f.show || f.show(form));
+  // Optional one-question-at-a-time form (cfg.steps): same fields, grouped into short steps.
+  const steps = cfg.steps?.map((st) => ({ ...st, fields: st.keys.map((k) => visible.find((f) => f.key === k)).filter(Boolean) }));
+  const missing = (fields) => fields.filter((f) => f.required && (form[f.key] === "" || form[f.key] === null || form[f.key] === undefined));
+  const flagMissing = (fields) => setErrors(Object.fromEntries(missing(fields).map((f) => [f.key, f.type === "categories" ? "Pick a category to continue." : `Add the ${f.label.toLowerCase()} to continue.`])));
+  const goTo = (i) => { setStep(i); setReached((r) => Math.max(r, i)); };
+  const next = () => {
+    if (missing(steps[step].fields).length) { flagMissing(steps[step].fields); return; }
+    setErrors({}); goTo(step + 1);
+  };
+  const last = steps ? step === steps.length - 1 : true;
+  const renderField = (f, autoNext) => f.type === "image" ? (
+    <div key={f.key} className="full"><ImagePicker value={edit !== "new" && edit?.image_url && !removeImage ? edit.image_url : null} onChange={(file, removed) => { setImage(file); setRemoveImage(!!removed); }} /></div>
+  ) : (
+    <Field key={f.key} label={f.label} info={f.info} required={f.required} error={errors[f.key]} hint={f.hint} className={f.full ? "full" : ""}>
+      <Widget f={f} form={form} set={set} onPicked={autoNext} />
+    </Field>
+  );
   return (
     <div className="stack" style={{ gap: 14 }}>
       {cfg.intro && <p className="muted" style={{ maxWidth: 720 }}>{cfg.intro}</p>}
@@ -206,17 +242,43 @@ export function CrudPage({ cfg }) {
         </div>
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} wide title={edit === "new" ? `Add ${cfg.noun.toLowerCase()}` : `Edit ${cfg.noun.toLowerCase()}`} subtitle={cfg.formHint}
-        footer={<><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><Button className="primary" loading={busy} onClick={save}>Save {cfg.noun.toLowerCase()}</Button></>}>
-        <form onSubmit={save} className="form-grid">
-          {visible.map((f) => f.type === "image" ? (
-            <div key={f.key} className="full"><ImagePicker value={edit !== "new" && edit?.image_url && !removeImage ? edit.image_url : null} onChange={(file, removed) => { setImage(file); setRemoveImage(!!removed); }} /></div>
-          ) : (
-            <Field key={f.key} label={f.label} info={f.info} required={f.required} error={errors[f.key]} hint={f.hint} className={f.full ? "full" : ""}>
-              <Widget f={f} form={form} set={set} />
-            </Field>
-          ))}
-          <button type="submit" hidden />
-        </form>
+        footer={steps ? (
+          <>
+            {step > 0 ? <button className="btn ghost" style={{ marginRight: "auto" }} onClick={() => goTo(step - 1)}><ArrowLeft size={16} /> Back</button>
+              : <button className="btn ghost" style={{ marginRight: "auto" }} onClick={() => setEdit(null)}>Cancel</button>}
+            {!last && <button className={`btn ${edit === "new" ? "primary" : ""}`} onClick={next}>Next <ArrowRight size={16} /></button>}
+            {(last || edit !== "new") && <Button className="primary" loading={busy} onClick={save}>Save {cfg.noun.toLowerCase()}</Button>}
+          </>
+        ) : <><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><Button className="primary" loading={busy} onClick={save}>Save {cfg.noun.toLowerCase()}</Button></>}>
+        {steps ? (
+          <div className="wiz">
+            <ol className="wiz-steps" aria-label="Form steps">
+              {steps.map((st, i) => (
+                <li key={st.label} className={i === step ? "on" : i <= reached && !missing(st.fields).length ? "done" : ""}>
+                  <button type="button" disabled={i === step || i > reached} onClick={() => goTo(i)} aria-current={i === step ? "step" : undefined}>
+                    <span className="wiz-dot">{i !== step && i <= reached && !missing(st.fields).length ? <CheckCircle2 size={12} /> : i + 1}</span>
+                    <span className="wiz-step-label">{st.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <div className="wiz-head">
+              <span className="hint">Step {step + 1} of {steps.length}</span>
+              <h4>{steps[step].title}</h4>
+              {steps[step].hint && <p className="wiz-picked" style={{ whiteSpace: "normal" }}>{steps[step].hint}</p>}
+            </div>
+            <motion.form key={step} onSubmit={(e) => { e.preventDefault(); if (last) save(e); else next(); }} className="form-grid wiz-body"
+              initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }}>
+              {steps[step].fields.map((f) => renderField(f, edit === "new" && f.type === "categories" ? () => { setErrors({}); goTo(step + 1); } : undefined))}
+              <button type="submit" hidden />
+            </motion.form>
+          </div>
+        ) : (
+          <form onSubmit={save} className="form-grid">
+            {visible.map((f) => renderField(f))}
+            <button type="submit" hidden />
+          </form>
+        )}
       </Modal>
     </div>
   );
@@ -249,20 +311,26 @@ export const CRUD = {
   games: {
     title: "Games", noun: "Game", endpoint: "/admin/games", hasImage: true, emptyIcon: "Gamepad2",
     intro: "Each game has a default price per player per hour. Add hourly rates to make some hours cheaper (e.g. mornings). Pick the screens that run each game on the Screens page.",
-    defaults: { title: "", category: "", description: "", default_rate: "", loyalty_points: 0, min_players: 1, max_players: 4, featured: false, hour_rates: [] },
-    fromRow: (r) => ({ ...pick(r, ["title", "category", "description", "default_rate", "loyalty_points", "min_players", "max_players", "featured"]), hour_rates: r.hour_rates.map((h) => ({ hour: h.hour, rate: h.rate })) }),
-    summary: (r) => `${r.category_name} · ${inr(r.default_rate)}/player/hr · up to ${r.max_players} · ${r.screens_count} screen${r.screens_count === 1 ? "" : "s"}`,
+    defaults: { title: "", category: "", description: "", default_rate: "", loyalty_points: 0, min_players: 1, max_players: 4, featured: false, duration_prices: [] },
+    fromRow: (r) => ({ ...pick(r, ["title", "category", "description", "default_rate", "loyalty_points", "min_players", "max_players", "featured"]), duration_prices: (r.duration_prices || []).map((p) => ({ minutes: p.minutes, price: Number(p.price) })) }),
+    summary: (r) => `${r.category_name} · ${r.duration_prices?.length ? r.duration_prices.map((p) => `${durLabel(p.minutes)} ${inr(p.price)}`).join(" · ") : `${inr(r.default_rate)}/hr`} per player · up to ${r.max_players} · ${r.screens_count} screen${r.screens_count === 1 ? "" : "s"}`,
     fields: [
       { key: "image", type: "image" },
       { key: "title", label: "Game title", required: true, placeholder: "e.g. PS5 · EA FC 26" },
-      { key: "default_rate", label: "Default rate (₹)", type: "money", required: true, info: "Price per player for one hour." },
+      { key: "default_rate", label: "Default rate per hour (₹)", type: "money", required: true, info: "Price per player for one hour. Used for any length not covered by the prices by length below." },
       { key: "loyalty_points", label: "Loyalty points per hour", type: "number", info: "Points a registered player earns for each hour played. They're added automatically once the approved booking is completed. 0 = none." },
       { key: "category", label: "Category", type: "categories", required: true, full: true, info: "Categories are fixed. Pick the closest one." },
       { key: "description", label: "Description", type: "textarea", full: true, placeholder: "What makes this setup fun?" },
       { key: "min_players", label: "Min players", type: "number" },
       { key: "max_players", label: "Players at once", type: "number", info: "How many can play at the same time. Groups of up to 10 can still book — the others take turns." },
-      { key: "hour_rates", label: "Special hourly rates", type: "hourRates", full: true, info: "Override the default rate for a specific starting hour — for discounts or peak pricing." },
+      { key: "duration_prices", label: "Prices by length", type: "durationPrices", full: true, info: "Set a price per player for each session length, e.g. 30 min ₹60, 1 hr ₹100, 2 hrs ₹160. Players see these lengths when booking. Use Happy hours for time-of-day discounts." },
       { key: "featured", label: "Highlight", type: "check", checkLabel: "Show as “Hot” on the website", full: true },
+    ],
+    steps: [
+      { label: "Category", title: "Which category is it?", hint: "Tap one to continue.", keys: ["category"] },
+      { label: "Details", title: "Name and photo", keys: ["title", "image", "description"] },
+      { label: "Players", title: "Players and points", keys: ["min_players", "max_players", "loyalty_points"] },
+      { label: "Price", title: "Price by length", hint: "Add a price for each session length you offer. Prices are per player.", keys: ["default_rate", "duration_prices", "featured"] },
     ],
   },
   screens: {
@@ -349,7 +417,8 @@ export const CRUD = {
 };
 
 /* ───────────────────────── customers & staff ───────────────────────── */
-function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra }) {
+/** `canManage(u)` false hides Update / Suspend / Delete for that row; `moreActions(u)` adds buttons before them. */
+function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra, canManage = () => true, moreActions }) {
   return (
     <div className="table-wrap">
       <table className="t people-t">
@@ -373,9 +442,12 @@ function PeopleTable({ rows, onView, onEdit, onToggle, onDelete, onUnlock, extra
                 <td className="t-actions" onClick={(e) => e.stopPropagation()}>
                   <div className="act-group">
                     {locked && <button className="btn sm" title="Unlock sign-in" onClick={() => onUnlock(u)}><Unlock size={14} /><span className="hide-sm">Unlock</span></button>}
-                    <button className="btn sm" title="Update" onClick={() => onEdit(u)}><Pencil size={14} /><span className="hide-sm">Update</span></button>
-                    <button className={`btn sm ${u.status === "active" ? "" : "primary"}`} title={u.status === "active" ? "Suspend" : "Activate"} onClick={() => onToggle(u)}>{u.status === "active" ? <Ban size={14} /> : <CheckCircle2 size={14} />}<span className="hide-sm">{u.status === "active" ? "Suspend" : "Activate"}</span></button>
-                    <button className="btn sm danger" title="Delete" onClick={() => onDelete(u)}><Trash2 size={14} /><span className="hide-sm">Delete</span></button>
+                    {moreActions?.(u)}
+                    {canManage(u) && <>
+                      <button className="btn sm" title="Update" onClick={() => onEdit(u)}><Pencil size={14} /><span className="hide-sm">Update</span></button>
+                      <button className={`btn sm ${u.status === "active" ? "" : "primary"}`} title={u.status === "active" ? "Suspend" : "Activate"} onClick={() => onToggle(u)}>{u.status === "active" ? <Ban size={14} /> : <CheckCircle2 size={14} />}<span className="hide-sm">{u.status === "active" ? "Suspend" : "Activate"}</span></button>
+                      <button className="btn sm danger" title="Delete" onClick={() => onDelete(u)}><Trash2 size={14} /><span className="hide-sm">Delete</span></button>
+                    </>}
                   </div>
                 </td>
               </tr>
@@ -523,17 +595,59 @@ export function AdminStaff() {
     const keys = items.filter((p) => !p.locked).map((p) => p.key);
     setForm({ ...form, permissions: on ? [...new Set([...(form.permissions || []), ...keys])] : (form.permissions || []).filter((x) => !keys.includes(x)) });
   };
+  // Super admins first, then staff; newest first inside each group (server order).
+  const sorted = useMemo(() => rows && [...rows].sort((a, b) => (b.role === "super_admin") - (a.role === "super_admin")), [rows]);
+  const [roleBusy, setRoleBusy] = useState(null);
+  const setRole = async (u, role) => {
+    const promote = role === "super_admin";
+    const ok = confirm(promote
+      ? `Make ${u.full_name} a super admin?\n\nThey get every section, including Staff & permissions and Firewall, and can promote or demote other super admins.`
+      : `Make ${u.full_name} staff again?\n\nThey go back to the sections ticked for them before and lose super admin access.`);
+    if (!ok) return;
+    setRoleBusy(u.id);
+    try {
+      await api.post(`/admin/staff/${u.id}/role`, { role });
+      toast.ok(promote ? `${u.full_name} is now a super admin` : `${u.full_name} is now staff`);
+      load();
+    } catch (e) { toast.error(e.message); } finally { setRoleBusy(null); }
+  };
   if (user?.role !== "super_admin") return <Empty icon="ShieldX" title="Super admin only" />;
   const f = (k) => ({ value: form[k] ?? "", onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
+  const isMe = (u) => u.id === user?.id;
+  const isSuper = (u) => u.role === "super_admin";
+  const roleButton = (u, cls, label) => {
+    const promote = !isSuper(u);
+    const text = promote ? "Promote" : "Make staff";
+    const tip = promote ? (u.status === "active" ? "Make super admin" : "Activate them first to make them a super admin") : "Remove super admin access";
+    return (
+      <Button className={`sm ${cls}`} title={tip} aria-label={`${text}: ${u.full_name}`} disabled={(promote && u.status !== "active") || roleBusy === u.id}
+        loading={roleBusy === u.id} onClick={(e) => { e.stopPropagation(); setRole(u, promote ? "super_admin" : "admin"); }}>
+        {promote ? <ShieldPlus size={14} /> : <ShieldMinus size={14} />}{label && <span>{text}</span>}
+      </Button>
+    );
+  };
   return (
     <div className="stack" style={{ gap: 14 }}>
       <div className="toolbar">
-        <p className="muted" style={{ maxWidth: 640, flex: 1 }}>Staff sign in on the same page and only see the sections you allow. New staff get a temporary password by email; admins confirm sign-in with a one-time code.</p>
+        <p className="muted" style={{ maxWidth: 640, flex: 1 }}>Staff sign in on the same page and only see the sections you allow. New staff get a temporary password by email; admins confirm sign-in with a one-time code. Use Promote to make someone a super admin with full access, and Make staff to take it back.</p>
         <button className="btn primary toolbar-end" onClick={() => open(null)}><Plus size={16} /> Add staff</button>
       </div>
-      {!rows ? <Skeleton h={200} /> : !rows.length ? <Empty icon="UserPlus" title="No staff yet">Add your front-desk team and pick what each person can manage.</Empty> : (
-        <PeopleTable rows={rows} onView={(u) => setView(u.id)} onEdit={open} onToggle={(u) => people.act(u, "toggle")} onUnlock={(u) => people.act(u, "unlock")} onDelete={people.remove}
-          extra={{ head: <th className="hide-sm">Access</th>, cell: (u) => <td className="hide-sm"><span className="pill ice"><ShieldCheck size={12} /> {u.permissions.filter((k) => grantable.some((p) => p.key === k)).length} of {grantable.length || "…"}</span></td> }} />
+      {!sorted ? <Skeleton h={200} /> : !sorted.length ? <Empty icon="UserPlus" title="No staff yet">Add your front-desk team and pick what each person can manage.</Empty> : (
+        <PeopleTable rows={sorted} onView={(u) => setView(u.id)} onEdit={open} onToggle={(u) => people.act(u, "toggle")} onUnlock={(u) => people.act(u, "unlock")} onDelete={people.remove}
+          canManage={(u) => !isMe(u) && !isSuper(u)}
+          moreActions={(u) => isMe(u)
+            ? <span className="pill" title="Change your own details from My profile. Another super admin can change your role.">You</span>
+            : roleButton(u, "only-sm", false) /* on phones the Access column (with the labelled button) is hidden */}
+          extra={{ head: <th className="hide-sm">Access</th>, cell: (u) => (
+            <td className="hide-sm">
+              <div className="stack" style={{ gap: 6, alignItems: "flex-start" }}>
+                {isSuper(u)
+                  ? <span className="pill lime" title="Full access to every section"><Crown size={12} /> Super Admin</span>
+                  : <span className="pill ice"><ShieldCheck size={12} /> {u.permissions.filter((k) => grantable.some((p) => p.key === k)).length} of {grantable.length || "…"}</span>}
+                {!isMe(u) && roleButton(u, "ghost", true)}
+              </div>
+            </td>
+          ) }} />
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} wide title={edit === "new" ? "Add staff admin" : `Update ${edit?.full_name}`} subtitle={edit === "new" ? "They'll get an email with a temporary password." : "Changes apply on their next page load."}
         footer={<>{edit !== "new" && <button className="btn" style={{ marginRight: "auto" }} onClick={() => people.resetPassword(edit)}><KeyRound size={15} /> Reset password</button>}<button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><Button className="primary" loading={busy} onClick={save}>{edit === "new" ? "Add staff" : "Save changes"}</Button></>}>

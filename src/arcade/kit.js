@@ -48,8 +48,9 @@ export function makeCallout() {
       g.save();
       g.globalAlpha = Math.min(1, t * 2.5);
       g.translate(W / 2, H * 0.42);
-      g.scale(scale, scale);
       g.font = `900 ${64 * dpr}px 'Barlow Condensed', 'Orbitron', sans-serif`;
+      const fit = Math.min(1, (W * 0.88) / (g.measureText(text).width * 1.18 || 1)); // long call-outs shrink to fit a phone screen
+      g.scale(scale * fit, scale * fit);
       g.textAlign = "center"; g.textBaseline = "middle";
       g.lineWidth = 8 * dpr; g.strokeStyle = "rgba(0,0,0,.55)"; g.strokeText(text, 0, 0);
       g.fillStyle = color; g.fillText(text, 0, 0);

@@ -221,6 +221,13 @@ export function fallbackImage(kind, item) {
   return `/images/cat/${ROTATION[seed % ROTATION.length]}.webp`;
 }
 
+/** Plain <img> that swaps to a fallback picture when src is missing or fails to load. */
+export function FallbackImg({ src, fallback, alt = "", ...rest }) {
+  const [cur, setCur] = useState(src || fallback);
+  useEffect(() => setCur(src || fallback), [src, fallback]);
+  return <img src={cur} alt={alt} onError={() => { if (cur !== fallback) setCur(fallback); }} {...rest} />;
+}
+
 export function ItemArt({ item, icon, kind, ratio = "16/10", radius = 20, children, eager }) {
   const k = kind || KIND_BY_ICON[icon] || (item?.space_type === "streaming" ? "space" : item?.category && item?.price !== undefined && item?.is_veg !== undefined ? "food" : "game");
   const fb = fallbackImage(k, item);

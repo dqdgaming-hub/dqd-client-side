@@ -96,8 +96,8 @@ export function drawPalm(g, x, y, r, t = 0) {
   g.restore();
 }
 
-/** Cricketer seen from behind (batting end). pose 0 = stance, 0..1 = swing progress. */
-export function drawBatsman(g, x, y, s, swing = 0, jersey = "#1f6feb") {
+/** Cricketer seen from behind (batting end). batAngle: bat rotation around the hands, in radians (0 = straight down, -2.3 = back-lift). */
+export function drawBatsman(g, x, y, s, batAngle = -2.3, jersey = "#1f6feb") {
   g.save();
   g.translate(x, y);
   const skin = "#c98d63";
@@ -121,7 +121,7 @@ export function drawBatsman(g, x, y, s, swing = 0, jersey = "#1f6feb") {
   g.fillStyle = "#0f1a30"; g.beginPath(); g.ellipse(0, -s * 1.53, s * 0.23, s * 0.06, 0, 0, 7); g.fill();
   g.strokeStyle = "#9aa4b2"; g.lineWidth = s * 0.02; g.beginPath(); g.moveTo(s * 0.17, -s * 1.62); g.lineTo(s * 0.25, -s * 1.5); g.moveTo(s * 0.19, -s * 1.56); g.lineTo(s * 0.26, -s * 1.46); g.stroke();
   // arms + bat: back-lift → follow-through
-  const a = -2.3 + swing * 3.6; // radians around the hands
+  const a = batAngle;
   const hx = s * 0.22, hy = -s * 1.12;
   g.strokeStyle = jersey; g.lineWidth = s * 0.12; g.lineCap = "round";
   g.beginPath(); g.moveTo(-s * 0.22, -s * 1.3); g.lineTo(hx, hy); g.moveTo(s * 0.24, -s * 1.3); g.lineTo(hx, hy); g.stroke();
@@ -151,15 +151,15 @@ export function drawBowler(g, x, y, s, t, armAngle) {
   g.restore();
 }
 
-/** Stadium crowd band: rows of little heads in team colours. */
-export function drawCrowd(g, x, y, w, h, t, seed = 1) {
+/** Stadium crowd band: rows of little heads in team colours. amp > 1 makes them jump (after a big hit). */
+export function drawCrowd(g, x, y, w, h, t, seed = 1, amp = 1) {
   const cols = ["#e63946", "#f1faee", "#a8dadc", "#457b9d", "#ffd60a", "#2a9d8f", "#f4a261"];
   const step = Math.max(6, h / 5);
   let k = seed;
   for (let yy = y; yy < y + h; yy += step) {
     for (let xx = x + ((yy / step) % 2) * step * 0.5; xx < x + w; xx += step) {
       k = (k * 9301 + 49297) % 233280;
-      const bob = Math.sin(t * 6 + xx * 0.05 + yy) * step * 0.12;
+      const bob = Math.sin(t * (6 + amp * 2) + xx * 0.05 + yy) * step * 0.12 * amp;
       g.fillStyle = cols[k % cols.length];
       g.beginPath(); g.arc(xx, yy + bob, step * 0.32, 0, 7); g.fill();
     }

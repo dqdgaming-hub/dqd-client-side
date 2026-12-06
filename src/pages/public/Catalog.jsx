@@ -3,11 +3,11 @@ import { ArrowLeft, CalendarDays, ChevronDown, ChevronsDownUp, ChevronsUpDown, C
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ComboCard, EventCard, GameCard, HappyHourCard, HappyHourTimeline, SpaceActions, SpaceCard, TheatreDisclaimer, useBooker } from "../../components/Cards";
-import { Empty, ItemArt, LucideIcon, SectionHead, Segmented, Skeleton } from "../../components/ui";
+import { Empty, FallbackImg, fallbackImage, ItemArt, LucideIcon, SectionHead, Segmented, Skeleton } from "../../components/ui";
 import { api } from "../../lib/api";
 import { BOOKING_MAX_PLAYERS, HOURS } from "../../lib/constants";
 import { useAuth, useSite } from "../../lib/context";
-import { clean, fmtDate, fmtTime, hourLabel, inr, KIND_LABEL } from "../../lib/format";
+import { clean, fmtDate, fmtMinutes, fmtTime, hourLabel, inr, KIND_LABEL } from "../../lib/format";
 import { eventLd, useSeo } from "../../lib/seo";
 import NotFound from "./NotFound";
 
@@ -42,9 +42,7 @@ function GameCategories({ items, cats, booker, open, setOpen }) {
                 <small>{games.length} game{games.length === 1 ? "" : "s"} · from {inr(from)} per player / hr · up to {players} players</small>
               </span>
               <span className="gcat-thumbs" aria-hidden="true">
-                {games.slice(0, 3).map((g) => (g.image_url
-                  ? <img key={g.id} src={g.image_url} alt="" loading="lazy" />
-                  : <span key={g.id} className="gcat-thumb-ic"><LucideIcon name={c.icon} size={14} /></span>))}
+                {games.slice(0, 3).map((g) => <FallbackImg key={g.id} src={g.image_url} fallback={fallbackImage("game", g)} loading="lazy" />)}
                 {games.length > 3 && <span className="gcat-more">+{games.length - 3}</span>}
               </span>
               <ChevronDown size={20} className="gcat-caret" />
@@ -200,7 +198,13 @@ export function DetailPage({ kind }) {
             <div className="stack" style={{ gap: 10, margin: "22px 0" }}>
               {facts.map(([I, t], i) => <div key={i} className="row"><span className="avatar" style={{ width: 34, height: 34, borderRadius: 12 }}><I size={16} /></span><span>{t}</span></div>)}
             </div>
-            {kind === "game" && item.hour_rates?.length > 0 && (
+            {kind === "game" && item.duration_prices?.length > 0 && (
+              <div className="card" style={{ padding: 14, marginBottom: 18 }}>
+                <b style={{ fontSize: 14 }}>Prices by length (per player)</b>
+                <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>{item.duration_prices.map((p) => <span key={p.minutes} className="pill mint">{fmtMinutes(p.minutes)} · {inr(p.price)}</span>)}</div>
+              </div>
+            )}
+            {kind === "game" && !item.duration_prices?.length && item.hour_rates?.length > 0 && (
               <div className="card" style={{ padding: 14, marginBottom: 18 }}>
                 <b style={{ fontSize: 14 }}>Special hourly rates</b>
                 <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>{item.hour_rates.map((r) => <span key={r.hour} className="pill mint">{hourLabel(r.hour)} · {inr(r.rate)}</span>)}</div>

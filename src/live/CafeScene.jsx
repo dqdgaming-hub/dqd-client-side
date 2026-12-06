@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { FIXTURES, FLOOR, STATIONS, VIEWS, WALK, ZONES } from "./layout";
 import { MAX_GROUP, matchesFilter, STATUS } from "./logic";
 import { makeTableSim, makeTurns } from "./tableSim";
+import { fallbackImage } from "../components/ui";
 
 const W = FLOOR.width / 2;
 const D = FLOOR.depth / 2;
@@ -623,7 +624,7 @@ function Ps5Station({ station, ui }) {
   const sim = (station.modes || []).includes("simulator");
   const playing = station.status === "occupied";
   const title = playing ? station.game?.title || station.activity || "PlayStation 5" : "";
-  const screen = useScreenMaterial(title, playing ? station.game?.image : null, station.mode === "simulator" ? "RACING SIM · NOW PLAYING" : "NOW PLAYING");
+  const screen = useScreenMaterial(title, playing && station.game ? station.game.image || fallbackImage("game", station.game) : null, station.mode === "simulator" ? "RACING SIM · NOW PLAYING" : "NOW PLAYING");
   const n = playing ? Math.max(1, Math.min(station.players || 1, MAX_GROUP)) : 0;
   const driving = playing && sim && station.mode === "simulator";
   const sofaX = sim ? 0.28 : 0;

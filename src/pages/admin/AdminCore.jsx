@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { Html5Qrcode } from "html5-qrcode";
 import {
   Activity, AlertTriangle, BadgeCheck, CalendarClock, Camera, CameraOff, Check, CheckCircle2, Coins, Download, Eye,
-  IndianRupee, MonitorPlay, Plus, RefreshCcw, ScanLine, Search, Trash2, Users, X, XCircle,
+  IndianRupee, MonitorPlay, Plus, RefreshCcw, Search, Trash2, Users, X, XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -205,10 +205,12 @@ export function AdminDashboard() {
 }
 
 /* ───────────────────────── bookings ───────────────────────── */
+// Checked-in bookings (from the ticket scanner) are listed under Approved; rejected ones under Cancelled.
 const STATUS_FILTERS = [
-  { value: "", label: "All" }, { value: "pending", label: "Pending" }, { value: "approved", label: "Approved" },
-  { value: "checked_in", label: "Checked in" }, { value: "completed", label: "Completed" }, { value: "cancelled,rejected", label: "Cancelled" },
+  { value: "pending", label: "Pending" }, { value: "approved,checked_in", label: "Approved" },
+  { value: "cancelled,rejected", label: "Cancelled" }, { value: "completed", label: "Completed" },
 ];
+const hhmm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 export function BookingDetail({ code, onClose, onChanged }) {
   const [b, setB] = useState(null);
@@ -216,16 +218,24 @@ export function BookingDetail({ code, onClose, onChanged }) {
   const [busy, setBusy] = useState("");
   const [payOpen, setPayOpen] = useState(false);
   const [payMethod, setPayMethod] = useState("cash");
+  const [payAmount, setPayAmount] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [paid, setPaid] = useState("");
+  const [errors, setErrors] = useState({});
   const toast = useToast();
   const { user } = useAuth();
-  useEffect(() => { if (code) { setB(null); api.get(`/admin/bookings/${code}`).then((r) => { setB(r.data); setNote(r.data.admin_note || ""); }).catch((e) => toast.error(e.message)); } }, [code]); // eslint-disable-line
+  const sync = (d) => { setB(d); setEndTime(hhmm(d.end_at)); setPaid(d.amount_paid ?? ""); };
+  useEffect(() => { if (code) { setB(null); setErrors({}); api.get(`/admin/bookings/${code}`).then((r) => { sync(r.data); setNote(r.data.admin_note || ""); }).catch((e) => toast.error(e.message)); } }, [code]); // eslint-disable-line
   const act = async (op, extra = {}) => {
     setBusy(op);
-    try { const r = await api.post(`/admin/bookings/${code}/${op}`, { note, ...extra }); setB((x) => ({ ...x, ...r.data })); toast.ok(`Done: ${op.replace("-", " ")}`); onChanged?.(); }
-    catch (e) { toast.error(e.message); } finally { setBusy(""); }
+    setErrors({});
+    try { const r = await api.post(`/admin/bookings/${code}/${op}`, { note, ...extra }); sync({ ...b, ...r.data }); toast.ok(`Done: ${op.replace("-", " ")}`); onChanged?.(); return true; }
+    catch (e) { setErrors(e.fields || {}); toast.error(e.message); return false; } finally { setBusy(""); }
   };
-  const patch = async (data) => {
-    try { const r = await api.patch(`/admin/bookings/${code}`, data); setB(r.data); toast.ok("Saved"); onChanged?.(); } catch (e) { toast.error(e.message); }
+  const patch = async (data, key = "") => {
+    setBusy(key); setErrors({});
+    try { const r = await api.patch(`/admin/bookings/${code}`, data); sync({ ...b, ...r.data }); toast.ok("Saved"); onChanged?.(); }
+    catch (e) { setErrors(e.fields || {}); toast.error(e.message); } finally { setBusy(""); }
   };
   const del = async () => {
     if (!confirm(`Delete booking ${code} permanently? This can't be undone.`)) return;
@@ -241,7 +251,8 @@ export function BookingDetail({ code, onClose, onChanged }) {
           </div>
           <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
             {[["Customer", b.customer_name], ["Phone", b.customer_phone || "—"], ["Email", b.customer_email || "—"], ["Date", fmtDate(b.start_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" })],
-              ["Time", `${fmtTime(b.start_at)} – ${fmtTime(b.end_at)}`], ["Players", b.players], ["Total", inr(b.total)], ["Discount", inr(b.discount)]].map(([l, v]) => (
+              ["Time", `${fmtTime(b.start_at)} – ${fmtTime(b.end_at)}`], ["Players", b.players], ["Total", inr(b.total)], ["Discount", inr(b.discount)],
+              ...(b.payment_status === "paid" ? [["Paid", `${inr(b.amount_paid ?? b.total)}${b.payment_method ? ` · ${b.payment_method.toUpperCase()}` : ""}`]] : [])].map(([l, v]) => (
               <div key={l} className="card" style={{ padding: 12, background: "var(--surface-2)" }}><div className="hint">{l}</div><b style={{ wordBreak: "break-word" }}>{v}</b></div>
             ))}
           </div>
@@ -256,15 +267,32 @@ export function BookingDetail({ code, onClose, onChanged }) {
               </Select>
             </Field>
           )}
+          <div className="form-grid">
+            {b.kind !== "event" && (
+              <Field label="End time" error={errors.end_time} info="Change it when the customer stays longer or leaves early. The total price isn't changed; enter what they paid below.">
+                <div className="row" style={{ gap: 8 }}>
+                  <input className="input" type="time" step={300} value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="End time" />
+                  <Button loading={busy === "end"} disabled={!endTime || endTime === hhmm(b.end_at)} onClick={() => patch({ end_time: endTime }, "end")}>Save</Button>
+                </div>
+              </Field>
+            )}
+            {b.payment_status === "paid" && (
+              <Field label="Final amount paid (₹)" error={errors.amount_paid} info="What the customer actually paid. Finance reports use this amount.">
+                <div className="row" style={{ gap: 8 }}>
+                  <input className="input" type="number" inputMode="decimal" min={0} step="1" value={paid} onChange={(e) => setPaid(e.target.value)} aria-label="Final amount paid" />
+                  <Button loading={busy === "amount"} disabled={paid === "" || Number(paid) === Number(b.amount_paid ?? b.total)} onClick={() => patch({ amount_paid: paid }, "amount")}>Save</Button>
+                </div>
+              </Field>
+            )}
+          </div>
           <Field label="Note to customer / staff" info="Shown in the rejection or cancellation email if you reject or cancel.">
             <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => note !== (b.admin_note || "") && patch({ admin_note: note })} />
           </Field>
           <div className="row wrap" style={{ gap: 8 }}>
             {b.status === "pending" && <Button className="primary" loading={busy === "approve"} onClick={() => act("approve")}><BadgeCheck size={16} /> Approve & send ticket</Button>}
-            {["pending", "approved"].includes(b.status) && <Button className="lime" loading={busy === "check-in"} onClick={() => act("check-in")}><ScanLine size={16} /> Check in</Button>}
             {["approved", "checked_in"].includes(b.status) && <Button loading={busy === "complete"} onClick={() => act("complete")}><CheckCircle2 size={16} /> Complete</Button>}
             {b.payment_status !== "paid" ? (
-              <Button loading={busy === "paid"} onClick={() => { setPayMethod("cash"); setPayOpen(true); }}><IndianRupee size={16} /> Mark paid</Button>
+              <Button loading={busy === "paid"} onClick={() => { setPayMethod("cash"); setPayAmount(String(Number(b.total))); setErrors({}); setPayOpen(true); }}><IndianRupee size={16} /> Mark paid</Button>
             ) : <Button className="ghost" loading={busy === "unpaid"} onClick={() => act("unpaid")}>Mark unpaid</Button>}
             {["approved", "checked_in", "completed"].includes(b.status) && <Button className="ghost" onClick={() => download(`/tickets/${b.code}.pdf`, `DQD-ticket-${b.code}.pdf`)}><Download size={16} /> Ticket</Button>}
             {["approved", "checked_in"].includes(b.status) && <Button className="ghost" loading={busy === "resend"} onClick={() => act("resend")}>Resend ticket</Button>}
@@ -282,10 +310,15 @@ export function BookingDetail({ code, onClose, onChanged }) {
         </div>
       )}
       <Modal open={payOpen} onClose={() => setPayOpen(false)} icon={<IndianRupee size={18} />} title="Mark as paid" subtitle={b ? `${b.code} · ${b.customer_name} · ${inr(b.total)}` : ""}
-        footer={<><button className="btn ghost" onClick={() => setPayOpen(false)}>Cancel</button><Button className="primary" loading={busy === "paid"} onClick={async () => { await act("paid", { method: payMethod }); setPayOpen(false); }}><Check size={16} /> Confirm payment</Button></>}>
-        <Field label="Payment method">
-          <Segmented value={payMethod} onChange={setPayMethod} layoutId="paymethod" options={[{ value: "cash", label: "Cash" }, { value: "upi", label: "UPI" }, { value: "card", label: "Card" }]} />
-        </Field>
+        footer={<><button className="btn ghost" onClick={() => setPayOpen(false)}>Cancel</button><Button className="primary" loading={busy === "paid"} disabled={payAmount === ""} onClick={async () => { if (await act("paid", { method: payMethod, amount: payAmount })) setPayOpen(false); }}><Check size={16} /> Confirm payment</Button></>}>
+        <div className="stack" style={{ gap: 14 }}>
+          <Field label="Final amount paid (₹)" error={errors.amount} info="Starts at the booking total. Change it if they paid a different amount (extra time, a discount, rounding).">
+            <input className="input" type="number" inputMode="decimal" min={0} step="1" autoFocus value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+          </Field>
+          <Field label="Payment method">
+            <Segmented value={payMethod} onChange={setPayMethod} layoutId="paymethod" options={[{ value: "cash", label: "Cash" }, { value: "upi", label: "UPI" }, { value: "card", label: "Card" }]} />
+          </Field>
+        </div>
       </Modal>
     </Modal>
   );
@@ -293,7 +326,7 @@ export function BookingDetail({ code, onClose, onChanged }) {
 
 export function AdminBookings() {
   const [params, setParams] = useSearchParams();
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("pending");
   const [kind, setKind] = useState("");
   const [date, setDate] = useState("");
   const [q, setQ] = useState("");
@@ -329,7 +362,7 @@ export function AdminBookings() {
                   <td>{b.customer_name}<div className="hint">{b.customer_phone}</div></td>
                   <td className="hide-sm">{fmtDate(b.start_at)}<div className="hint">{fmtTime(b.start_at)} – {fmtTime(b.end_at)}</div></td>
                   <td className="hide-sm">{b.players}</td>
-                  <td className="mono">{inr(b.total)}<div className="hint">{b.payment_status}</div></td>
+                  <td className="mono">{inr(b.payment_status === "paid" ? (b.amount_paid ?? b.total) : b.total)}<div className="hint">{b.payment_status}</div></td>
                   <td><StatusPill status={b.status} /></td>
                 </tr>
               ))}
@@ -345,7 +378,7 @@ export function AdminBookings() {
         </div>
       )}
       <BookingDetail code={focus} onClose={() => setParams({})} onChanged={load} />
-      <Modal open={creating} onClose={() => setCreating(false)} wide title="New booking" subtitle="For a registered customer or a walk-in guest — same simple steps." icon={<Plus size={18} />}>
+      <Modal open={creating} onClose={() => setCreating(false)} wide title="New booking" subtitle="For a customer or a walk-in guest." icon={<Plus size={18} />}>
         {creating && <BookingFlow mode="admin" onDone={() => { load(); }} />}
       </Modal>
     </div>

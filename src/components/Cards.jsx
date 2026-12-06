@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import BookingFlow from "../booking/BookingFlow";
 import { BOOKING_MAX_PLAYERS, THEATRE } from "../lib/constants";
 import { useAuth } from "../lib/context";
-import { clean, DAYS, fmtDate, fmtTime, inr } from "../lib/format";
+import { clean, DAYS, fmtDate, fmtMinutes, fmtTime, inr } from "../lib/format";
 import ShareSheet from "./ShareSheet";
 import { WhatsApp } from "./Social";
 import { useWhatsAppBooking } from "./WhatsAppBook";
@@ -95,7 +95,9 @@ export function GameCard({ g, booker, i = 0 }) {
           <p className="muted" style={{ fontSize: 13.5, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{clean(g.description)}</p>
           <div className="row" style={{ gap: 6, marginTop: 10 }}>
             <span className="pill"><Users size={12} /> 1–{BOOKING_MAX_PLAYERS}</span>
-            {g.hour_rates?.length > 0 && <span className="pill mint">Off-peak rates</span>}
+            {g.duration_prices?.length > 0
+              ? <span className="pill mint">{fmtMinutes(g.duration_prices[0].minutes)} · {inr(g.duration_prices[0].price)}</span>
+              : g.hour_rates?.length > 0 && <span className="pill mint">Off-peak rates</span>}
           </div>
           <CardActions kind="game" item={g} booker={booker} />
         </div>

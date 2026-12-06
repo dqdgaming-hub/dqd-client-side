@@ -239,7 +239,7 @@ export function FaqPage() {
 }
 
 export function ArcadePage() {
-  useSeo({ title: "Free Arcade", description: "Free browser games from DQD Gaming Hub: Vallam Kali, Munnar Glide, Coconut Climb, Rooftop Rush, Net Haul, Firework Frenzy and more.", keywords: ["free online games", "browser arcade", "snake boat race game", "kerala games online"] });
+  useSeo({ title: "Free Arcade", description: "Free browser games from DQD Gaming Hub: Vallam Vibe, Chaya Man, Six Machine, Thengu Grind, Cheenavala Chill, Kakka Sniper, Kidilan Drift and more.", keywords: ["free online games", "browser arcade", "snake boat race game", "kerala games online"] });
   return (
     <section className="container" style={{ paddingTop: 30 }}>
       <SectionHead page eyebrow={<><Gamepad2 size={13} style={{ verticalAlign: -2 }} /> DQD Arcade</>} title="Warm up your thumbs" sub="Free, instant, no sign-in. High scores are saved on this device." />

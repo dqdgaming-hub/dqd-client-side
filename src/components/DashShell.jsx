@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, Cake, ChevronDown, ChevronRight, Coins, Paperclip, Grid2x2, Home, LogOut, MessageCircle, Moon, Search, Sun, UserRoundPen, X } from "lucide-react";
+import { Bell, BellRing, Cake, ChevronDown, ChevronRight, Coins, Ellipsis, Paperclip, Grid2x2, Home, LogOut, MessageCircle, Moon, Search, Sun, UserRoundPen, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, download } from "../lib/api";
@@ -8,6 +8,7 @@ import { CONTACT, whatsappLink } from "../lib/constants";
 import { useAuth, useTheme } from "../lib/context";
 import { SeasonBanner, SeasonEffectsToggle } from "./Season";
 import { Avatar, Logo, Modal } from "./ui";
+import PageHelp from "./PageHelp";
 
 const isActive = (item, path) => (item.end ? path === item.to : path === item.to || path.startsWith(item.to + "/"));
 
@@ -82,6 +83,22 @@ function StaffBirthdays({ data }) {
 }
 
 /** Players: messages from the team (and festival wishes) — unread dot, mark read, attachments. */
+/** Header icon buttons. On phones and tablets they fold behind one "more" button (a dot on it flags unread items); desktop shows them all. */
+function HeaderTools({ children }) {
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname]);
+  return (
+    <div className={`hdr-tools ${open ? "open" : ""}`}>
+      <div className="hdr-tools-items">{children}</div>
+      <button type="button" className="btn icon theme-toggle hdr-tools-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        aria-label={open ? "Hide quick buttons" : "Show help, notifications and more"} title={open ? "Hide" : "More"}>
+        {open ? <X size={18} /> : <Ellipsis size={18} />}
+      </button>
+    </div>
+  );
+}
+
 function PlayerBell() {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
@@ -377,7 +394,10 @@ export default function DashShell({ items, label, audience = "user" }) {
             <div className="hint" style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase" }}>{admin ? `${label} console` : `Lv ${lvl.level} · ${lvl.name}`}</div>
             <div style={{ fontWeight: 700, fontFamily: "var(--display)", fontSize: 19, textTransform: "uppercase", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{current?.label || "Dashboard"}</div>
           </div>
-          {admin ? <BellMenu data={birthdays} /> : <PlayerBell />}
+          <HeaderTools>
+            <PageHelp title={current?.label} audience={audience} />
+            {admin ? <BellMenu data={birthdays} /> : <PlayerBell />}
+          </HeaderTools>
           <ProfileMenu user={user} profileTo={profileTo} onSignOut={out} levelText={admin ? `${label} console` : `Lv ${lvl.level} · ${lvl.name} · ${user?.loyalty_points || 0} pts`} />
         </header>
 
@@ -389,8 +409,11 @@ export default function DashShell({ items, label, audience = "user" }) {
           </div>
           <div className="row" style={{ gap: 8 }}>
             {admin && <QuickFind items={items} />}
-            {admin ? <BellMenu data={birthdays} /> : <PlayerBell />}
-            <Link to="/" className="btn icon theme-toggle" aria-label="Website home" title="Website"><Home size={18} /></Link>
+            <HeaderTools>
+              <PageHelp title={current?.label} audience={audience} />
+              {admin ? <BellMenu data={birthdays} /> : <PlayerBell />}
+              <Link to="/" className="btn icon theme-toggle" aria-label="Website home" title="Website"><Home size={18} /></Link>
+            </HeaderTools>
             <ProfileMenu user={user} profileTo={profileTo} onSignOut={out} levelText={admin ? `${label} console` : `Lv ${lvl.level} · ${lvl.name} · ${user?.loyalty_points || 0} pts`} />
           </div>
         </header>

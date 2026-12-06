@@ -7,9 +7,9 @@ import { OpenPill } from "../../components/OpenStatus";
 import SiteStats from "../../components/SiteStats";
 import { HeroCarousel, MenuBoard } from "../../components/Showcase";
 import { iconFor } from "../../components/icons";
-import { Burger, MobileMenu, ThemeToggle } from "../../components/Layout";
+import { Burger, MobileMenu } from "../../components/Layout";
 import { NewYearStrip } from "../../components/NewYear";
-import { Avatar, ItemArt, Logo, LucideIcon, Reveal, SectionHead, Skeleton } from "../../components/ui";
+import { ItemArt, Logo, LucideIcon, Reveal, SectionHead, Skeleton } from "../../components/ui";
 import { api } from "../../lib/api";
 import { BOOKING_MAX_PLAYERS, CONTACT, HOURS, MEMBER_PERKS, THEATRE, whatsappLink } from "../../lib/constants";
 import { useAuth, useSite } from "../../lib/context";
@@ -558,11 +558,8 @@ function MobileHome({ data, booker }) {
     <div className="m-home">
       <header className="m-top">
         <Logo size={30} />
-        <div className="row" style={{ gap: 8 }}>
-          <ThemeToggle />
-          {user ? <Link to={member ? "/dashboard" : "/admin"} aria-label="My account"><Avatar user={user} size={36} /></Link> : null}
-          <Burger open={menu} onClick={() => setMenu((o) => !o)} />
-        </div>
+        {/* theme and profile live inside the menu */}
+        <Burger open={menu} onClick={() => setMenu((o) => !o)} />
       </header>
       <MobileMenu open={menu} onClose={() => setMenu(false)} />
 

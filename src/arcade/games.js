@@ -5,8 +5,10 @@
 
 import { drawAuto, drawBus, drawCar, drawPalm } from "./art";
 import { sixMachine } from "./games2";
-import { fireworkFrenzy, netHaul, rooftopRush } from "./games3";
-import { coconutClimb, munnarGlide, vallamKali } from "./games4";
+import { netHaul, rooftopRush } from "./games3";
+import { coconutClimb, vallamKali } from "./games4";
+import { kakkaSniper } from "./games5";
+import { chayaMan } from "./games6";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -57,8 +59,10 @@ export function neonDrift(g, api) {
   return {
     input(e) {
       if (dead) return;
+      const was = target;
       if (e.type === "key") { if (e.key === "ArrowLeft" || e.key === "a") target = clamp(target - 1, 0, lanes - 1); if (e.key === "ArrowRight" || e.key === "d") target = clamp(target + 1, 0, lanes - 1); }
       if (e.type === "tap") target = clamp(target + (e.x < W / 2 ? -1 : 1), 0, lanes - 1);
+      if (target !== was) api.sfx?.("move");
     },
     step(dt) {
       if (dead) { parts.step(dt); return; }
@@ -80,13 +84,13 @@ export function neonDrift(g, api) {
       const cy = H - car.h * 1.4;
       for (let i = orbs.length - 1; i >= 0; i--) {
         const o = orbs[i];
-        if (Math.abs(laneX(o.lane) - car.x) < laneW * 0.4 && Math.abs(o.y - cy) < car.h * 0.6) { score += 25; parts.burst(laneX(o.lane), o.y, C.lime, 16); orbs.splice(i, 1); }
+        if (Math.abs(laneX(o.lane) - car.x) < laneW * 0.4 && Math.abs(o.y - cy) < car.h * 0.6) { score += 25; parts.burst(laneX(o.lane), o.y, C.lime, 16); orbs.splice(i, 1); api.sfx?.("coin"); }
         else if (o.y > H + 50) orbs.splice(i, 1);
       }
       for (let i = obs.length - 1; i >= 0; i--) {
         const o = obs[i];
         if (Math.abs(laneX(o.lane) - car.x) < (car.w + o.w) * 0.46 && Math.abs(o.y - cy) < (car.h + o.h) * 0.43) {
-          dead = true; parts.burst(car.x, cy, C.danger, 50, 7); parts.burst(car.x, cy, C.ice, 30, 5); api.over(score); return;
+          dead = true; api.sfx?.("crash"); parts.burst(car.x, cy, C.danger, 50, 7); parts.burst(car.x, cy, C.ice, 30, 5); api.over(score); return;
         }
         if (o.y > H + o.h) { obs.splice(i, 1); score += o.kind === "bus" ? 10 : 5; }
       }
@@ -150,12 +154,12 @@ export function neonDrift(g, api) {
 }
 
 export const GAMES = [
-  { key: "vallam", name: "Vallam Kali", tag: "Snake-boat race · rhythm", how: "Tap or Space on the drum beat to paddle. Perfect strokes surge the boat. Finish in the top three to reach the next race; last place ends the run.", make: vallamKali, color: "var(--lime)", icon: "Sailboat", fresh: true },
-  { key: "munnar", name: "Munnar Glide", tag: "Paraglider · tea hills", how: "Tap or Space to lift the paraglider. Fly through the gaps between storm clouds and rocks, and grab the tea leaves.", make: munnarGlide, color: "var(--mint)", icon: "Wind", fresh: true },
-  { key: "coconut", name: "Coconut Climb", tag: "Climber · quick reflex", how: "Tap the left or right side (or ← →) to climb on that side of the palm. Dodge the fronds and crows, grab coconuts, and keep climbing before your energy runs out.", make: coconutClimb, color: "var(--ice)", icon: "TreePalm", fresh: true },
-  { key: "rooftop", name: "Rooftop Rush", tag: "Runner · Kochi skyline at night", how: "Tap or Space to jump, tap again in the air to double jump. Clear the gaps, dodge the tanks and AC units, grab the coins.", make: rooftopRush, color: "var(--mint)", icon: "Building2", fresh: true },
-  { key: "nethaul", name: "Net Haul", tag: "Fishing · Fort Kochi sunset", how: "Tap or Space to dip the Chinese net when fish swim over it. Karimeen 3, golden fish 10, back-to-back hauls multiply. An empty net or a jellyfish costs a net.", make: netHaul, color: "var(--lime)", icon: "Fish", fresh: true },
-  { key: "fireworks", name: "Firework Frenzy", tag: "Festival · chain reactions", how: "Tap near the lanterns to burst a firework. Every lantern you pop bursts too, so chains score more. Let five lanterns escape and it's over.", make: fireworkFrenzy, color: "var(--ice)", icon: "Sparkles", fresh: true },
-  { key: "drift", name: "Kochi Night Drift", tag: "Racer · dodge autos & KSRTC buses", how: "← → or tap the left/right side to switch lanes. Grab the fuel cans, dodge the traffic.", make: neonDrift, color: "var(--ice)", icon: "Car" },
-  { key: "cricket", name: "Six Machine", tag: "Cricket · timing", how: "Tap or Space as the ball reaches the bat. Perfect timing = SIX. Three wickets and you're out.", make: sixMachine, color: "#2dc653", icon: "Target" },
+  { key: "vallam", name: "Vallam Vibe", tag: "Snake-boat race · rhythm", how: "Tap or Space on the drum beat to paddle. Perfect strokes surge the boat. Finish in the top three to reach the next race; last place ends the run.", make: vallamKali, color: "var(--lime)", icon: "Sailboat" },
+  { key: "chayaman", name: "Chaya Man", tag: "Rope swing · Munnar tea hills", how: "Hold (finger, mouse or Space) to fire your rope at the glowing branch, let go to fly. Dodge the bee swarms, grab the chai glasses, and don't drop into the misty valley.", make: chayaMan, color: "var(--mint)", icon: "Wind" },
+  { key: "coconut", name: "Thengu Grind", tag: "Climber · quick reflex", how: "Tap the left or right side (or ← →) to climb on that side of the palm. Dodge the fronds and crows, grab coconuts, and keep climbing before your energy runs out.", make: coconutClimb, color: "var(--ice)", icon: "TreePalm" },
+  { key: "rooftop", name: "Oodi vaa Kanna, Chaadi vaa Mone!", tag: "Terrace runner · Kochi skyline at night", how: "Tap or Space to jump, tap again in the air to double jump. Clear the gaps, dodge the tanks and AC units, grab the coins.", make: rooftopRush, color: "var(--mint)", icon: "Building2" },
+  { key: "nethaul", name: "Cheenavala Chill", tag: "Fishing · Fort Kochi sunset", how: "Tap or Space to dip the Chinese net when fish swim over it. Karimeen 3, golden fish 10, back-to-back hauls multiply. An empty net or a jellyfish costs a net.", make: netHaul, color: "var(--lime)", icon: "Fish" },
+  { key: "kakka", name: "Kakka Sniper", tag: "Bird shooter · paddy-field sunset", how: "Tap the crows raiding the paddy before they get away (or aim with the arrow keys and fire with Space). Six shots, then a quick reload; back-to-back hits build a combo. Don't hit the parrots or kingfishers. Lose five lives and it's over.", make: kakkaSniper, color: "var(--ice)", icon: "Crosshair" },
+  { key: "drift", name: "Kidilan Drift", tag: "Racer · dodge autos & KSRTC buses", how: "← → or tap the left/right side to switch lanes. Grab the fuel cans, dodge the traffic.", make: neonDrift, color: "var(--ice)", icon: "Car" },
+  { key: "cricket", name: "Six Machine", tag: "Cricket · timing", how: "Hit SWING (or tap the screen, or Space) as the ball reaches the bat. Perfect timing = SIX. Three wickets and you're out.", make: sixMachine, color: "#2dc653", icon: "Target", action: { label: "Swing", key: " " } },
 ];
