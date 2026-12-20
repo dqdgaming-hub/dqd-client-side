@@ -1,16 +1,26 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Bell, BellRing, Cake, ChevronDown, ChevronRight, Coins, Ellipsis, Paperclip, Grid2x2, Home, LogOut, MessageCircle, Moon, Search, Sun, UserRoundPen, X } from "lucide-react";
+import { Bell, BellRing, Cake, ChevronDown, ChevronRight, Coins, Compass, Ellipsis, Paperclip, Grid2x2, Home, LogOut, MessageCircle, Moon, Search, Sun, UserRoundPen, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, download } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import { CONTACT, whatsappLink } from "../lib/constants";
 import { useAuth, useTheme } from "../lib/context";
+import { keyboardOpen, subscribeKeyboard } from "../lib/keyboard";
+import { replayTour } from "../lib/tour";
 import { SeasonBanner, SeasonEffectsToggle } from "./Season";
-import { Avatar, Logo, Modal } from "./ui";
+import { Avatar, Info, Logo, Modal } from "./ui";
 import PageHelp from "./PageHelp";
+import Tour from "./Tour";
 
 const isActive = (item, path) => (item.end ? path === item.to : path === item.to || path.startsWith(item.to + "/"));
+
+/** True while a phone's on-screen keyboard is open (tracked once for the whole app in lib/keyboard.js). */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(keyboardOpen);
+  useEffect(() => subscribeKeyboard(setOpen), []);
+  return open;
+}
 
 /** Fun level from loyalty points (players only; purely cosmetic). */
 export function playerLevel(points = 0) {
@@ -91,7 +101,7 @@ function HeaderTools({ children }) {
   return (
     <div className={`hdr-tools ${open ? "open" : ""}`}>
       <div className="hdr-tools-items">{children}</div>
-      <button type="button" className="btn icon theme-toggle hdr-tools-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+      <button type="button" className="btn icon theme-toggle hdr-tools-toggle" data-tour="tools" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         aria-label={open ? "Hide quick buttons" : "Show help, notifications and more"} title={open ? "Hide" : "More"}>
         {open ? <X size={18} /> : <Ellipsis size={18} />}
       </button>
@@ -127,7 +137,7 @@ function PlayerBell() {
     if (isLong(n)) { setFull(n); setOpen(false); } else setExpanded(expanded === n.id ? null : n.id);
   };
   return (
-    <div className="bell" ref={ref}>
+    <div className="bell" ref={ref} data-tour="bell">
       <button className="btn icon theme-toggle" onClick={() => setOpen((o) => !o)} aria-label={`Notifications${unread ? ` (${unread} unread)` : ""}`} aria-expanded={open}>
         <Bell size={18} />{unread > 0 && <span className="bell-dot">{unread > 9 ? "9+" : unread}</span>}
       </button>
@@ -181,7 +191,7 @@ function BellMenu({ data }) {
   const soon = data?.soon || [];
   const count = today.length + (data?.me_today ? 1 : 0);
   return (
-    <div className="bell" ref={ref}>
+    <div className="bell" ref={ref} data-tour="bell">
       <button className="btn icon theme-toggle" onClick={() => setOpen((o) => !o)} aria-label="Notifications" aria-expanded={open}>
         <Bell size={18} />{count > 0 && <span className="bell-dot">{count}</span>}
       </button>
@@ -214,7 +224,7 @@ function QuickFind({ items }) {
   const go = (to) => { setOpen(false); setQ(""); nav(to); };
   return (
     <>
-      <button className="quick-find" onClick={() => setOpen(true)}><Search size={15} /><span>Jump to…</span><kbd className="kbd">Ctrl K</kbd></button>
+      <button className="quick-find" data-tour="find" onClick={() => setOpen(true)}><Search size={15} /><span>Jump to…</span><kbd className="kbd">Ctrl K</kbd></button>
       <Modal open={open} onClose={() => setOpen(false)} title="Jump to a section" icon={<Search size={18} />}>
         <input className="input" autoFocus placeholder="Bookings, menu, birthdays…" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && list[0] && go(list[0].to)} />
@@ -247,7 +257,7 @@ function ProfileMenu({ user, profileTo, onSignOut, levelText }) {
   const setTheme = (t) => t !== theme && toggle();
   return (
     <div className="pmenu" ref={ref}>
-      <button type="button" className={`pmenu-btn ${open ? "on" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="Account menu" aria-haspopup="menu" aria-expanded={open}>
+      <button type="button" className={`pmenu-btn ${open ? "on" : ""}`} data-tour="profile" onClick={() => setOpen((o) => !o)} aria-label="Account menu" aria-haspopup="menu" aria-expanded={open}>
         <Avatar user={user} size={36} />
       </button>
       <AnimatePresence>
@@ -270,6 +280,7 @@ function ProfileMenu({ user, profileTo, onSignOut, levelText }) {
             <div className="pmenu-list">
               <Link role="menuitem" to={profileTo}><UserRoundPen size={17} /> Edit profile<ChevronRight size={15} /></Link>
               <Link role="menuitem" to="/"><Home size={17} /> Website home<ChevronRight size={15} /></Link>
+              <button role="menuitem" type="button" onClick={() => { setOpen(false); replayTour(); }}><Compass size={17} /> Replay the tour</button>
               <button role="menuitem" type="button" className="danger" onClick={onSignOut}><LogOut size={17} /> Sign out</button>
             </div>
           </motion.div>
@@ -281,7 +292,7 @@ function ProfileMenu({ user, profileTo, onSignOut, levelText }) {
 
 /** Dashboard layout.
  *  Player portal: playful, app-like.  Admin console: dense, professional, with quick find + team notifications.
- *  Desktop: sidebar.  Phone: top app bar + bottom menu bar (first 4 items) with a "More" sheet. */
+ *  Desktop: sidebar.  Phone: top app bar + bottom menu bar (4 items, the `fab` one raised in the middle) with a grouped "More" sheet. */
 export default function DashShell({ items, label, audience = "user" }) {
   const { user, signOut } = useAuth();
   const [more, setMore] = useState(false);
@@ -305,15 +316,24 @@ export default function DashShell({ items, label, audience = "user" }) {
   const [openGroup, setOpenGroup] = useState(() => current?.group || Object.keys(groups)[0]);
   useEffect(() => { if (current?.group) setOpenGroup(current.group); }, [current?.group]);
   const inApp = items.filter((i) => i.to !== "/");
-  const tabs = inApp.slice(0, 4);
-  const rest = inApp.slice(4);
+  // Phone bar: 4 tabs + "More". The main action (item marked `fab`) sits raised in the middle, if this person can use it.
+  const fab = inApp.find((i) => i.fab);
+  const others = inApp.filter((i) => i !== fab).slice(0, fab ? 3 : 4);
+  const tabs = fab ? [...others.slice(0, 2), fab, ...others.slice(2)] : others;
+  const rest = inApp.filter((i) => !tabs.includes(i));
+  const keyboard = useKeyboardOpen();
+  const restBadge = rest.reduce((n, i) => n + (Number(i.badge) || 0), 0);
+  const restGroups = rest.reduce((acc, it) => { (acc[it.group || ""] ||= []).push(it); return acc; }, {});
+  // "More" sheet (admin): one category open at a time, like the sidebar; it opens on the one holding the current page.
+  const [moreGroup, setMoreGroup] = useState(null);
+  const openMore = () => { setMoreGroup(current?.group && restGroups[current.group] ? current.group : Object.keys(restGroups)[0]); setMore(true); };
   const out = async () => { await signOut(); nav("/"); };
   const lvl = playerLevel(user?.loyalty_points);
   const profileTo = inApp.find((i) => /profile/.test(i.to))?.to || "#";
 
   return (
     <div className={`dash dash-${audience}`}>
-      <aside className="dash-side hide-sm">
+      <aside className="dash-side hide-sm" data-tour="nav">
         <div className="stack" style={{ gap: 4, height: "100%" }}>
           <Link to="/" className="dash-brand"><Logo size={32} /></Link>
           {admin ? (
@@ -334,8 +354,8 @@ export default function DashShell({ items, label, audience = "user" }) {
               const isOpen = !collapsible || openGroup === g;
               const hasActive = list.some((i) => isActive(i, loc.pathname));
               const badges = list.reduce((n, i) => n + (Number(i.badge) || 0), 0);
-              const links = list.map(({ to, label: l, icon: I, end, badge }) => (
-                <NavLink key={to} to={to} end={end} className={({ isActive: a }) => `side-link ${a ? "on" : ""}`}>
+              const links = list.map(({ to, label: l, icon: I, end, badge, fab: main }) => (
+                <NavLink key={to} to={to} end={end} className={({ isActive: a }) => `side-link ${a ? "on" : ""}`} data-tour={main ? "main" : undefined}>
                   {({ isActive: a }) => (
                     <>
                       {a && <motion.span layoutId={`side-${label}`} className="side-bg" transition={{ type: "spring", bounce: 0.18, duration: 0.4 }} />}
@@ -426,43 +446,102 @@ export default function DashShell({ items, label, audience = "user" }) {
         </AnimatePresence>
       </div>
 
-      {/* phone: bottom menu bar */}
-      <nav className="dash-tabs" aria-label={`${label} quick menu`}>
+      {/* phone: bottom menu bar (slides away while the on-screen keyboard is open, so it never covers a field) */}
+      <nav className={`dash-tabs ${keyboard ? "kb" : ""}`} data-tour="nav" aria-label={`${label} quick menu`} aria-hidden={keyboard || undefined}>
         {tabs.map((it) => {
           const on = isActive(it, loc.pathname);
           const I = it.icon;
           return (
-            <NavLink key={it.to} to={it.to} end={it.end} className={`dash-tab ${on ? "on" : ""}`}>
-              {on && <motion.span layoutId={`tab-${label}`} className="tab-bg" transition={{ type: "spring", bounce: 0.25, duration: 0.4 }} />}
-              <motion.span animate={{ y: on ? -1 : 0, scale: on ? 1.1 : 1 }} style={{ display: "grid" }}><I size={20} /></motion.span>
-              <span>{it.short || it.label.split(" ")[0]}</span>
+            <NavLink key={it.to} to={it.to} end={it.end} className={`dash-tab ${it.fab ? "fab" : ""} ${on ? "on" : ""}`} title={it.label} data-tour={it.fab ? "main" : undefined}
+              aria-current={on ? "page" : undefined} tabIndex={keyboard ? -1 : undefined}
+              onClick={() => on && window.scrollTo({ top: 0, behavior: "smooth" })}>
+              <span className="tab-ic">
+                {on && !it.fab && <motion.span layoutId={`tab-${label}`} className="tab-pill" transition={{ type: "spring", bounce: 0.25, duration: 0.45 }} />}
+                <I size={it.fab ? 22 : 20} strokeWidth={on || it.fab ? 2.3 : 2} />
+                {Number(it.badge) > 0 && <span className="tab-badge">{it.badge > 9 ? "9+" : it.badge}</span>}
+              </span>
+              <span className="tab-label">{it.short || it.label.split(" ")[0]}</span>
             </NavLink>
           );
         })}
-        <button type="button" className={`dash-tab ${rest.some((i) => isActive(i, loc.pathname)) ? "on" : ""}`} onClick={() => setMore(true)}>
-          <Grid2x2 size={20} /><span>More</span>
-        </button>
+        {rest.length > 0 && (() => {
+          const on = more || rest.some((i) => isActive(i, loc.pathname));
+          return (
+            <button type="button" className={`dash-tab ${on ? "on" : ""}`} onClick={openMore} aria-haspopup="dialog" aria-expanded={more}
+              aria-label={`More${restBadge ? ` (${restBadge} new)` : ""}`} tabIndex={keyboard ? -1 : undefined}>
+              <span className="tab-ic">
+                {on && <motion.span layoutId={`tab-${label}`} className="tab-pill" transition={{ type: "spring", bounce: 0.25, duration: 0.45 }} />}
+                <Grid2x2 size={20} strokeWidth={on ? 2.3 : 2} />
+                {restBadge > 0 && <span className="tab-badge">{restBadge > 9 ? "9+" : restBadge}</span>}
+              </span>
+              <span className="tab-label" aria-hidden="true">More</span>
+            </button>
+          );
+        })()}
       </nav>
       <Modal open={more} onClose={() => setMore(false)} title={`${label} menu`} subtitle={user?.full_name}>
         <div className="more-sheet">
-          {rest.map(({ to, label: l, icon: I, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive: a }) => (a ? "on" : "")}><I size={18} />{l}</NavLink>
-          ))}
-          <Link to="/"><Home size={18} />Website</Link>
-          <a href="#signout" onClick={(e) => { e.preventDefault(); out(); }} style={{ color: "var(--danger)" }}><LogOut size={18} />Sign out</a>
+          {/* Named sections (admin) fold like the sidebar, plus an always-open "Account" section; a plain list (players) stays one grid. */}
+          {[...Object.entries(restGroups), ...(Object.keys(restGroups).some(Boolean) ? [["Account", []]] : [])].map(([g, list], idx, all) => {
+            const fold = !!g && g !== "Account";
+            const isOpen = !fold || moreGroup === g;
+            const hasActive = list.some((i) => isActive(i, loc.pathname));
+            const badges = list.reduce((n, i) => n + (Number(i.badge) || 0), 0);
+            const gridId = `more-${idx}`;
+            const grid = (
+              <div className="more-grid" id={gridId}>
+                {list.map(({ to, label: l, icon: I, end, badge }) => (
+                  <NavLink key={to} to={to} end={end} className={({ isActive: a }) => (a ? "on" : "")}>
+                    <span className="more-ic"><I size={17} /></span><span className="more-text">{l}</span>
+                    {Number(badge) > 0 && <span className="pill warn more-badge">{badge}</span>}
+                  </NavLink>
+                ))}
+                {idx === all.length - 1 && <>
+                  <Link to="/"><span className="more-ic"><Home size={17} /></span><span className="more-text">Website</span></Link>
+                  <button type="button" className="danger" onClick={out}><span className="more-ic"><LogOut size={17} /></span><span className="more-text">Sign out</span></button>
+                </>}
+              </div>
+            );
+            return (
+              <section key={g} className={`more-group ${fold ? "fold" : ""} ${isOpen ? "open" : ""}`}>
+                {fold ? (
+                  <button type="button" className={`more-head ${hasActive ? "has-active" : ""}`} aria-expanded={isOpen} aria-controls={gridId}
+                    onClick={() => setMoreGroup(isOpen ? null : g)}>
+                    <span className="more-head-label">{g}</span>
+                    {hasActive && !isOpen && <span className="side-group-dot" aria-label="Current page is here" />}
+                    {badges > 0 && <span className="pill warn more-badge" aria-label={`${badges} new`}>{badges > 99 ? "99+" : badges}</span>}
+                    <small className="more-head-count" aria-label={`${list.length} sections`}>{list.length}</small>
+                    <ChevronDown size={16} className="more-head-caret" aria-hidden="true" />
+                  </button>
+                ) : g && <h4 className="more-label">{g}</h4>}
+                {fold ? (
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div key="grid" className="more-fold" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}>
+                        {grid}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                ) : grid}
+              </section>
+            );
+          })}
         </div>
       </Modal>
 
       {admin && birthdays && <StaffBirthdays data={birthdays} />}
+      <Tour audience={audience} />
     </div>
   );
 }
 
-export function Stat({ icon: I, label, value, hint, tone = "ice", i = 0 }) {
+/** KPI tile. `info` (optional) adds an ⓘ button whose popover explains the number. */
+export function Stat({ icon: I, label, value, hint, tone = "ice", i = 0, info }) {
   return (
     <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} whileHover={{ y: -2 }} className="card stat">
       <div className="row between">
-        <span className="stat-label">{label}</span>
+        <span className="stat-label">{label}{info && <Info wide label={`About: ${typeof label === "string" ? label : "this number"}`}>{info}</Info>}</span>
         {I && <span className="stat-ico" style={{ background: `var(--${tone}-soft)`, color: `var(--${tone})` }}><I size={17} /></span>}
       </div>
       <div className="stat-value mono">{value}</div>

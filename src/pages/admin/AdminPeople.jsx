@@ -13,6 +13,7 @@ import Select from "../../components/Select";
 import { WhatsAppOption, whatsAppTab } from "../../components/WhatsAppSend";
 import { Panel, tooltipStyle } from "./AdminCore";
 import { DeviceIcon, deviceText } from "./PersonDetail";
+import { ViewCountsSection } from "./Insights";
 
 const ROLE = { user: "Player", admin: "Staff", super_admin: "Super Admin" };
 const waLink = (phone, text) => `https://wa.me/${String(phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
@@ -228,6 +229,8 @@ export function AdminVisitors() {
           ) : <Skeleton h={120} />}
         </Panel>
       </div>
+
+      <ViewCountsSection />
 
       <Panel title="Visitors" info="Newest first. Email shows when the visitor is signed in, shared their Google email, or sent a WhatsApp request."
         action={<span className="hint">{(data.count || 0).toLocaleString("en-IN")} found</span>}>

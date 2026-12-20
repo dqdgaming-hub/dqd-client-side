@@ -1,19 +1,23 @@
 import { motion } from "framer-motion";
 import {
-  Activity, AlertTriangle, Cake, CalendarHeart, CheckCircle2, Clock3, Coins, Cpu, Database, Download, Gauge, HardDrive, Mail, MessageCircle, Monitor, PartyPopper, Pencil, Plus, RefreshCcw, Save, Search, Send, Server, Star, Trash2, Upload, Users, Wifi, XCircle,
+  Activity, AlertTriangle, Bug, Cake, CalendarHeart, CalendarPlus, CheckCircle2, Clock3, Coins, Cpu, Database, Download, Gauge, HardDrive, Layers, Mail, MemoryStick, MessageCircle, Monitor, PartyPopper, Pencil, Plus, RefreshCcw, Save, Search, Send, Server, Star, StickyNote, Trash2, Upload, UserRound, Users, Wifi, XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Stat } from "../../components/DashShell";
 import WhatsAppSend, { WhatsAppOption, whatsAppTab } from "../../components/WhatsAppSend";
-import { Button, Empty, Field, Info, Modal, Segmented, Skeleton, StatusPill } from "../../components/ui";
+import { Button, Empty, Expandable, Field, Info, Modal, Segmented, Skeleton, SkeletonTable, StatusPill } from "../../components/ui";
 import { api, API_URL, download } from "../../lib/api";
 import { LIMITS } from "../../lib/constants";
 import { useAuth, useToast } from "../../lib/context";
-import { bytes, fmtDate, fmtDateTime, fmtHour, inr, isoDate, timeAgo } from "../../lib/format";
+import { useConfirm } from "../../components/Dialogs";
+import { bytes, fmtDate, fmtDateTime, fmtHour, fmtTime, inr, isoDate, timeAgo } from "../../lib/format";
+import { prettyPhone } from "../../lib/phone";
 import { useSeo } from "../../lib/seo";
 import { Panel, tooltipStyle } from "./AdminCore";
+import { InfoText, Meter, TopList, ViewCountsSection } from "./Insights";
+import PersonDetail from "./PersonDetail";
 
 import Select, { Combobox } from "../../components/Select";
 /* ───────────────────────── closed today switch ───────────────────────── */
@@ -99,7 +103,7 @@ export function AdminLoyalty() {
         </Panel>
       </div>
       <Panel title="History">
-        {!data ? <Skeleton h={200} /> : !data.results.length ? <Empty icon="Coins" title="No point activity yet" /> : (
+        {!data ? <SkeletonTable rows={5} cols={4} /> : !data.results.length ? <Empty icon="Coins" title="No point activity yet" /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="t"><tbody>
             {data.results.map((t) => (
               <tr key={t.id}>
@@ -116,95 +120,248 @@ export function AdminLoyalty() {
   );
 }
 
-/* ───────────────────────── leads & visitors ───────────────────────── */
+/* ───────────────────────── WhatsApp bookings (guest leads) ───────────────────────── */
+const LEAD_STAGES = [
+  { value: "new", label: "New", tone: "ice" },
+  { value: "contacted", label: "Contacted", tone: "warn" },
+  { value: "converted", label: "Converted", tone: "success" },
+  { value: "lost", label: "Lost", tone: "danger" },
+];
+const STAGE = Object.fromEntries(LEAD_STAGES.map((s) => [s.value, s]));
+const EMAIL_SOURCE = { typed: "Typed", google: "Google", account: "Account" };
+
+function LeadStage({ stage }) {
+  const s = STAGE[stage] || STAGE.new;
+  return <span className={`pill ${s.tone}`}>{s.label}</span>;
+}
+
+function LeadContact({ l, onAccount }) {
+  const email = l.contact_email;
+  return (
+    <div className="lead-contact">
+      {l.phone ? <a className="auth-link mono" href={`tel:+${l.phone}`}>{prettyPhone(l.phone)}</a> : <span className="hint">No mobile</span>}
+      {email
+        ? <span className="lead-email"><span className="lead-email-text">{email}</span> {l.email_source && <span className="pill" title="Where this email came from">{EMAIL_SOURCE[l.email_source]}</span>}</span>
+        : <span className="hint">No email</span>}
+      {l.account && (onAccount
+        ? <button type="button" className="auth-link lead-account" onClick={() => onAccount(l.account.id)}><UserRound size={14} aria-hidden="true" /> {l.account.full_name}</button>
+        : <span className="hint"><UserRound size={14} style={{ verticalAlign: -2 }} aria-hidden="true" /> Account: {l.account.full_name}</span>)}
+    </div>
+  );
+}
+
+/** One tap: a real wa.me link (opens the app reliably on phones); the tap also logs it and marks the lead contacted. */
+function ReplyLink({ l, reply, onSent, className = "btn whatsapp sm", children }) {
+  const r = reply || l.replies?.[0];
+  if (!r) return null;
+  const sent = () => api.post(`/admin/leads/${l.id}/whatsapp`, { template: r.key }, { silent: true }).then((x) => onSent?.(x.data.lead)).catch(() => {});
+  return (
+    <a className={className} href={r.url} target="_blank" rel="noopener noreferrer" onClick={sent} aria-label={`WhatsApp ${l.name || "the guest"}: ${r.label}`}>
+      {children || <><MessageCircle size={15} /> Reply</>}
+    </a>
+  );
+}
+
+function LeadCard({ l, onOpen, onConvert, onSent, onAccount }) {
+  return (
+    <motion.article layout className="card lead-card">
+      <div className="row between" style={{ gap: 8, alignItems: "flex-start" }}>
+        <div style={{ minWidth: 0 }}>
+          <h3 className="lead-name">{l.name || l.account?.full_name || <span style={{ color: "var(--muted)" }}>No name given</span>}</h3>
+          <div className="hint">{l.ref} · {timeAgo(l.created_at)}</div>
+        </div>
+        <LeadStage stage={l.stage} />
+      </div>
+      <div className="lead-want">
+        <b>{l.item_title}</b>
+        <div className="hint">{l.date ? fmtDate(l.date, { weekday: "short", day: "numeric", month: "short" }) : "—"} · {l.time ? fmtTime(l.time) : "—"} · {l.players} {l.players === 1 ? "person" : "people"}</div>
+      </div>
+      <LeadContact l={l} onAccount={onAccount} />
+      {l.notes && <Expandable height={66} title="Notes" className="lead-notes-box"><p className="lead-notes">{l.notes}</p></Expandable>}
+      {l.booking && <span className="pill success" style={{ alignSelf: "flex-start" }}><CheckCircle2 size={13} /> Booking {l.booking}</span>}
+      <div className="lead-actions">
+        <ReplyLink l={l} onSent={onSent} />
+        {l.stage !== "converted" && <button type="button" className="btn primary sm" onClick={() => onConvert(l)}><CalendarPlus size={15} /> Convert</button>}
+        <button type="button" className="btn sm" onClick={() => onOpen(l)}><StickyNote size={15} /> Notes &amp; status</button>
+      </div>
+    </motion.article>
+  );
+}
+
+function LeadDetail({ lead, onClose, onChanged, onConvert, onAccount }) {
+  const toast = useToast();
+  const [notes, setNotes] = useState(lead?.notes || "");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState({});
+  useEffect(() => { setNotes(lead?.notes || ""); setErr({}); }, [lead?.id]); // eslint-disable-line
+  if (!lead) return null;
+  const patch = async (body, what) => {
+    setBusy(what); setErr({});
+    try {
+      const r = await api.patch(`/admin/leads/${lead.id}`, body);
+      onChanged(r.data);
+      toast.ok(what === "notes" ? "Note saved" : `Marked as ${STAGE[r.data.stage].label.toLowerCase()}`);
+    } catch (e) {
+      const f = Object.fromEntries(Object.entries(e.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setErr(f);
+      if (!f.notes && !f.stage) toast.error(e.message);
+    } finally { setBusy(""); }
+  };
+  const converted = lead.stage === "converted";
+  return (
+    <Modal open onClose={onClose} title={lead.name || lead.account?.full_name || "WhatsApp request"} subtitle={`${lead.ref} · ${lead.item_title}`} icon={<MessageCircle size={18} />}
+      footer={<>
+        <button type="button" className="btn ghost" onClick={onClose}>Close</button>
+        {!converted && <Button className="primary" onClick={() => { onClose(); onConvert(lead); }}><CalendarPlus size={16} /> Convert to booking</Button>}
+      </>}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="card" style={{ padding: 12, background: "var(--surface-2)" }}>
+          <b>{lead.item_title}</b>
+          <div className="hint">{lead.date ? fmtDate(lead.date, { weekday: "long", day: "numeric", month: "long" }) : "—"} · {lead.time ? fmtTime(lead.time) : "—"} · {lead.players} {lead.players === 1 ? "person" : "people"}</div>
+          <div style={{ marginTop: 8 }}><LeadContact l={lead} onAccount={onAccount} /></div>
+          <div className="hint" style={{ marginTop: 8 }}>Sent {fmtDateTime(lead.created_at)} from {[lead.device_type, lead.os, lead.browser].filter(Boolean).join(" · ") || "an unknown device"}{lead.handled_by ? ` · last handled by ${lead.handled_by}` : ""}</div>
+        </div>
+
+        <Field label="Status" error={err.stage} info={converted ? "Converted requests already have a booking. Cancel the booking from Bookings if plans change." : "New → Contacted happens automatically when you reply on WhatsApp."}>
+          {converted ? <div><LeadStage stage="converted" /> {lead.booking && <span className="hint">Booking {lead.booking}</span>}</div> : (
+            <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+              <Segmented value={lead.stage} onChange={(v) => v !== lead.stage && patch({ stage: v }, "stage")} layoutId="leadstage"
+                options={LEAD_STAGES.filter((s) => s.value !== "converted").map((s) => ({ value: s.value, label: s.label }))} />
+            </div>
+          )}
+        </Field>
+
+        {lead.replies?.length > 0 && (
+          <Field label="Reply on WhatsApp" info="Opens WhatsApp with the message filled in. You can edit it before sending.">
+            <div className="lead-templates">
+              {lead.replies.map((r) => (
+                <ReplyLink key={r.key} l={lead} reply={r} onSent={onChanged} className="btn sm"><MessageCircle size={14} /> {r.label}</ReplyLink>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        <Field label="Notes" error={err.notes} hint="Only staff see these.">
+          <textarea className="textarea" rows={3} maxLength={2000} value={notes} placeholder="e.g. Wants the corner screen, will confirm by 6 PM" onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <Button className="sm" loading={busy === "notes"} disabled={notes === (lead.notes || "")} onClick={() => patch({ notes }, "notes")}><Save size={14} /> Save note</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function AdminLeads() {
   const toast = useToast();
-  const [tab, setTab] = useState("pending");
+  const { can } = useAuth();
+  const [tab, setTab] = useState("new");
   const [q, setQ] = useState("");
   const [data, setData] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const [confirmErr, setConfirmErr] = useState({});
+  const [detail, setDetail] = useState(null);
+  const [person, setPerson] = useState(null);
   const [busy, setBusy] = useState(false);
   useSeo({ title: "WhatsApp bookings", noindex: true });
   const load = useCallback(() => {
     setData(null);
     const url = tab === "visitors" ? "/admin/visitors" : "/admin/leads";
-    api.get(url, { params: { q, limit: 100, status: tab === "visitors" ? undefined : tab } }).then((r) => setData(r.data)).catch(() => setData({ results: [], count: 0 }));
+    api.get(url, { params: { q: q.trim() || undefined, limit: 100, stage: tab === "visitors" || tab === "all" ? undefined : tab } })
+      .then((r) => setData((d) => ({ ...r.data, counts: r.data.counts || d?.counts })))
+      .catch((e) => setData({ results: [], count: 0, error: e.message }));
   }, [tab, q]);
-  useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
-  const open = (l) => setConfirm({ lead: l, date: l.date, time: l.time, hours: 1, players: l.players, name: "", phone: l.phone || "", email: l.email || l.browser_email || "" });
-  const doConfirm = async () => {
-    setBusy(true);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  // Update one lead in place (after a reply, a status change or a note) and keep the counters right.
+  const changed = (lead) => {
+    setData((d) => {
+      if (!d?.results) return d;
+      const old = d.results.find((x) => x.id === lead.id);
+      const counts = d.counts && old && old.stage !== lead.stage ? { ...d.counts, [old.stage]: d.counts[old.stage] - 1, [lead.stage]: d.counts[lead.stage] + 1 } : d.counts;
+      return { ...d, counts, results: d.results.map((x) => (x.id === lead.id ? lead : x)) };
+    });
+    setDetail((x) => (x && x.id === lead.id ? lead : x));
+  };
+  const onAccount = can("users") ? setPerson : null;
+  const open = (l) => {
+    setConfirmErr({});
+    setConfirm({ lead: l, date: l.date || "", time: l.time || "", hours: 1, players: l.players, name: l.name || l.account?.full_name || "", phone: l.phone ? prettyPhone(l.phone) : l.account?.phone ? prettyPhone(l.account.phone) : "", email: l.contact_email || l.account?.email || "" });
+  };
+  const doConfirm = async (e) => {
+    e?.preventDefault();
+    setBusy(true); setConfirmErr({});
     try {
       const { lead, ...body } = confirm;
       const r = await api.post(`/admin/leads/${lead.id}/confirm`, body);
-      toast.ok(`Booked ${r.data.booking.code}${r.data.booking.user ? ` for ${r.data.booking.user.full_name}` : ""} — ticket emailed if an email was given.`);
+      toast.ok(`Booked ${r.data.booking.code}${r.data.booking.user ? ` for ${r.data.booking.user.full_name}` : ""}. Ticket emailed if an email was given.`);
       setConfirm(null);
       load();
-    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+    } catch (ex) {
+      const f = Object.fromEntries(Object.entries(ex.fields || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+      setConfirmErr(f);
+      if (!Object.keys(f).some((k) => ["date", "time", "hours", "players", "name", "phone", "email"].includes(k))) toast.error(ex.message);
+    } finally { setBusy(false); }
   };
-  const reject = async (l) => {
-    if (!confirm && !window.confirm("Mark this WhatsApp request as not going ahead?")) return;
-    try { await api.post(`/admin/leads/${l.id}/reject`); toast.ok("Marked as rejected"); load(); } catch (e) { toast.error(e.message); }
-  };
+  const c = data?.counts;
+  const label = (s) => (c && c[s.value] != null ? `${s.label} (${c[s.value]})` : s.label);
+  const cf = (k) => ({ value: confirm?.[k] ?? "", onChange: (e) => { setConfirm({ ...confirm, [k]: e.target.value }); setConfirmErr((x) => ({ ...x, [k]: undefined })); } });
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <div className="row wrap between">
+      <div className="toolbar">
         <div style={{ overflowX: "auto", maxWidth: "100%" }}>
           <Segmented value={tab} onChange={setTab} layoutId="leadtab" options={[
-            { value: "pending", label: "Waiting" }, { value: "confirmed", label: "Confirmed" }, { value: "rejected", label: "Rejected" }, { value: "visitors", label: "Visitors" },
+            ...LEAD_STAGES.map((s) => ({ value: s.value, label: label(s) })), { value: "all", label: "All" }, { value: "visitors", label: "Visitors" },
           ]} />
         </div>
-        {tab !== "visitors" && <div className="input-wrap" style={{ width: 280, maxWidth: "100%" }}><Search size={17} /><input className="input" placeholder="Phone, email, game, IP" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
-      </div>
-      <p className="hint">
-        <Info>When someone books without signing in, we save the request with their device details and, if they allowed it, the email of the Google account signed in to their browser. Nothing is booked until you confirm it here.</Info>{" "}
-        {tab === "pending" ? "Requests sent from “Book without sign in”. Chat on WhatsApp, then press Confirm to add it to the booking table." : tab === "visitors" ? "Devices that visited the site, newest first." : "Handled requests."}
-      </p>
-      {!data ? <Skeleton h={240} /> : !data.results.length ? <Empty icon="Inbox" title="Nothing here yet" /> : tab !== "visitors" ? (
-        <div className="table-wrap"><table className="t">
-          <thead><tr><th>Wanted</th><th>Contact</th><th className="hide-sm">Device</th><th className="hide-sm">When</th><th /></tr></thead>
-          <tbody>{data.results.map((l) => (
-            <tr key={l.id}>
-              <td><b>{l.item_title}</b><div className="hint">{fmtDate(l.date)} · {l.time} · {l.players} people</div>{l.booking && <span className="pill mint" style={{ marginTop: 4 }}>Booking created</span>}</td>
-              <td>{l.phone ? `+${l.phone}` : <span className="hint">No mobile</span>}<div className="hint">{l.email || l.browser_email || "—"}{l.browser_email && !l.email ? " (browser)" : ""}</div></td>
-              <td className="hide-sm">{l.device_type} · {l.os}<div className="hint">{l.browser} · {l.ip}</div></td>
-              <td className="hide-sm hint">{timeAgo(l.created_at)}</td>
-              <td style={{ whiteSpace: "nowrap" }}>
-                {l.phone && <a className="btn icon sm whatsapp" href={`https://wa.me/${l.phone}`} target="_blank" rel="noopener noreferrer" aria-label="Open WhatsApp chat"><MessageCircle size={14} /></a>}{" "}
-                {l.status === "pending" && <><Button className="sm primary" onClick={() => open(l)}><CheckCircle2 size={14} /> Confirm</Button>{" "}<button className="btn sm ghost" onClick={() => reject(l)}>Reject</button></>}
-              </td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-      ) : (
-        <div className="table-wrap"><table className="t">
-          <thead><tr><th>Device</th><th>Network</th><th className="hide-sm">Account / email</th><th>Visits</th><th className="hide-sm">Last seen</th></tr></thead>
-          <tbody>{data.results.map((v) => (
-            <tr key={v.id}>
-              <td><b>{v.device_type}</b> {v.device}<div className="hint">{v.os} · {v.browser} · {v.screen}</div></td>
-              <td className="mono">{v.ip}<div className="hint">{v.timezone} · {v.language}</div></td>
-              <td className="hide-sm">{v.user ? v.user.full_name : "Guest"}<div className="hint">{v.browser_email || v.user?.email || ""}</div></td>
-              <td className="mono">{v.visits}</td>
-              <td className="hide-sm hint">{timeAgo(v.updated_at)}<div>{v.last_path}</div></td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-      )}
-      <Modal open={!!confirm} onClose={() => setConfirm(null)} title="Confirm WhatsApp booking" subtitle={confirm?.lead.item_title}
-        footer={<><button className="btn ghost" onClick={() => setConfirm(null)}>Cancel</button><Button className="primary" loading={busy} onClick={doConfirm}><CheckCircle2 size={16} /> Add to bookings</Button></>}>
-        {confirm && (
-          <div className="form-grid">
-            <Field label="Date"><input className="input" type="date" value={confirm.date || ""} onChange={(e) => setConfirm({ ...confirm, date: e.target.value })} /></Field>
-            <Field label="Start time"><input className="input" type="time" value={confirm.time || ""} onChange={(e) => setConfirm({ ...confirm, time: e.target.value })} /></Field>
-            <Field label="Hours" info="How long they'll play (games and screening space)."><input className="input" type="number" min={1} max={12} value={confirm.hours} onChange={(e) => setConfirm({ ...confirm, hours: e.target.value })} /></Field>
-            <Field label="People"><input className="input" type="number" min={1} max={50} value={confirm.players} onChange={(e) => setConfirm({ ...confirm, players: e.target.value })} /></Field>
-            <Field label="Customer name"><input className="input" placeholder="As given on WhatsApp" value={confirm.name} onChange={(e) => setConfirm({ ...confirm, name: e.target.value })} /></Field>
-            <Field label="Mobile" info="If it matches a registered player, the booking and loyalty points go to their account."><input className="input" value={confirm.phone} onChange={(e) => setConfirm({ ...confirm, phone: e.target.value })} /></Field>
-            <Field label="Email (for the e-ticket)" className="full"><input className="input" type="email" value={confirm.email} onChange={(e) => setConfirm({ ...confirm, email: e.target.value })} /></Field>
-            <p className="hint full">The booking is created as <b>approved</b> (you've already confirmed it in the chat) and the PDF ticket is emailed if an email is set.</p>
+        {tab !== "visitors" && (
+          <div className="input-wrap toolbar-search"><Search size={17} />
+            <input className="input" type="search" aria-label="Search WhatsApp requests" placeholder="Name, mobile, email, game or ref (L12)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         )}
+      </div>
+      <p className="hint">
+        <Info>Requests sent with “Book on WhatsApp”. The email shows where it came from: typed in the form, the Google account the visitor chose, or their DQD account. Nothing is booked until you convert it.</Info>{" "}
+        {tab === "visitors" ? "Devices that visited the site, newest first." : "Reply on WhatsApp in one tap, then convert the request into a booking once it's agreed."}
+      </p>
+      {!data ? <Skeleton h={240} /> : data.error ? <Empty icon="Ghost" title="Couldn't load the requests" action={<button className="btn" onClick={load}><RefreshCcw size={15} /> Try again</button>}>{data.error}</Empty>
+        : !data.results.length ? <Empty icon="Inbox" title={q ? "No requests match your search" : tab === "new" ? "No new requests" : "Nothing here yet"}>{q ? "Try a mobile number, name or ref like L12." : null}</Empty>
+          : tab !== "visitors" ? (
+            <div className="lead-grid">
+              {data.results.map((l) => <LeadCard key={l.id} l={l} onOpen={setDetail} onConvert={open} onSent={changed} onAccount={onAccount} />)}
+            </div>
+          ) : (
+            <div className="table-wrap"><table className="t">
+              <thead><tr><th>Device</th><th>Network</th><th className="hide-sm">Account / email</th><th>Visits</th><th className="hide-sm">Last seen</th></tr></thead>
+              <tbody>{data.results.map((v) => (
+                <tr key={v.id}>
+                  <td><b>{v.device_type}</b> {v.device}<div className="hint">{v.os} · {v.browser} · {v.screen}</div></td>
+                  <td className="mono">{v.ip}<div className="hint">{v.timezone} · {v.language}</div></td>
+                  <td className="hide-sm">{v.user ? v.user.full_name : "Guest"}<div className="hint">{v.browser_email || v.user?.email || ""}</div></td>
+                  <td className="mono">{v.visits}</td>
+                  <td className="hide-sm hint">{timeAgo(v.updated_at)}<div>{v.last_path}</div></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+      {detail && <LeadDetail lead={detail} onClose={() => setDetail(null)} onChanged={changed} onConvert={open} onAccount={onAccount} />}
+      <Modal open={!!confirm} onClose={() => setConfirm(null)} title="Convert to booking" subtitle={confirm ? `${confirm.lead.ref} · ${confirm.lead.item_title}` : ""}
+        footer={<><button type="button" className="btn ghost" onClick={() => setConfirm(null)}>Cancel</button><Button type="submit" form="lead-convert" className="primary" loading={busy}><CheckCircle2 size={16} /> Add to bookings</Button></>}>
+        {confirm && (
+          <form id="lead-convert" className="form-grid" onSubmit={doConfirm} noValidate>
+            {confirm.lead.kind !== "event" && <>
+              <Field label="Date" error={confirmErr.date}><input className="input" type="date" {...cf("date")} /></Field>
+              <Field label="Start time" error={confirmErr.time}><input className="input" type="time" {...cf("time")} /></Field>
+              <Field label="Hours" error={confirmErr.hours} info="How long they'll play (games and screening space)."><input className="input" type="number" inputMode="numeric" min={1} max={12} {...cf("hours")} /></Field>
+            </>}
+            <Field label="People" error={confirmErr.players}><input className="input" type="number" inputMode="numeric" min={1} max={50} {...cf("players")} /></Field>
+            <Field label="Customer name" error={confirmErr.name}><input className="input" autoComplete="off" placeholder="As given on WhatsApp" {...cf("name")} /></Field>
+            <Field label="Mobile" error={confirmErr.phone} info="If it matches a registered player, the booking and loyalty points go to their account."><input className="input" type="tel" inputMode="tel" autoComplete="off" {...cf("phone")} /></Field>
+            <Field label="Email (for the e-ticket)" className="full" error={confirmErr.email}><input className="input" type="email" autoComplete="off" {...cf("email")} /></Field>
+            <p className="hint full">{confirm.lead.account ? <>Goes to <b>{confirm.lead.account.full_name}</b>'s account (they sent it signed in). </> : null}The booking is created as <b>approved</b> (you've agreed it in the chat) and the PDF ticket is emailed if an email is set.</p>
+          </form>
+        )}
       </Modal>
+      <PersonDetail id={person} onClose={() => setPerson(null)} />
     </div>
   );
 }
@@ -244,7 +401,7 @@ export function AdminFeedback() {
                 </div>
                 <span className="hint">{fmtDateTime(f.created_at)}</span>
               </div>
-              {f.message && <p style={{ marginTop: 10, whiteSpace: "pre-line" }}>{f.message}</p>}
+              {f.message && <Expandable height={110} title="Feedback" className="fb-msg"><p style={{ marginTop: 10, whiteSpace: "pre-line" }}>{f.message}</p></Expandable>}
               <div className="row between wrap" style={{ marginTop: 10 }}>
                 <span className="hint">{f.user_name || f.name || "Anonymous"}{f.contact ? ` · ${f.contact}` : ""}</span>
                 <div className="row" style={{ gap: 6 }}>
@@ -318,6 +475,7 @@ function FinanceModal({ entry, onClose, onSaved }) {
 }
 
 export function AdminFinance() {
+  const confirm = useConfirm();
   const today = new Date();
   const [range, setRange] = useState({ from: isoDate(new Date(today.getFullYear(), today.getMonth(), 1)), to: isoDate(today) });
   const [sum, setSum] = useState(null);
@@ -331,7 +489,7 @@ export function AdminFinance() {
     api.get("/admin/finance", { params: { ...range, ...(kind ? { kind } : {}) } }).then((r) => setRows(r.data)).catch(() => setRows([]));
   }, [range, kind]);
   useEffect(() => { load(); }, [load]);
-  const remove = async (r) => { if (!confirm(`Delete “${r.title}”? This can't be undone.`)) return; try { await api.delete(`/admin/finance/${r.id}`); toast.ok("Entry deleted"); load(); } catch (e) { toast.error(e.message); } };
+  const remove = async (r) => { if (!(await confirm({ title: `Delete “${r.title}”?`, message: "This can't be undone.", confirmLabel: "Delete entry", danger: true }))) return; try { await api.delete(`/admin/finance/${r.id}`); toast.ok("Entry deleted"); load(); } catch (e) { toast.error(e.message); } };
   const totals = useMemo(() => ({
     inc: (rows || []).filter((r) => r.kind === "income").reduce((a, r) => a + Number(r.amount), 0),
     exp: (rows || []).filter((r) => r.kind === "expense").reduce((a, r) => a + Number(r.amount), 0),
@@ -374,7 +532,7 @@ export function AdminFinance() {
       <Panel title="Ledger" info="Every entry shows who added it and who last changed it." action={
         <Segmented value={kind} onChange={setKind} layoutId="fin-filter" options={[{ value: "", label: "All" }, { value: "income", label: "Income" }, { value: "expense", label: "Expenses" }]} />
       }>
-        {!rows ? <Skeleton h={160} /> : !rows.length ? <Empty icon="Receipt" title="No entries in this period" action={<button className="btn primary" onClick={() => setEdit("new")}><Plus size={15} /> Add entry</button>} /> : (
+        {!rows ? <SkeletonTable rows={4} cols={4} /> : !rows.length ? <Empty icon="Receipt" title="No entries in this period" action={<button className="btn primary" onClick={() => setEdit("new")}><Plus size={15} /> Add entry</button>} /> : (
           <>
             <div className="table-wrap">
               <table className="t">
@@ -435,13 +593,13 @@ export function AdminLogs() {
           { value: "", label: "Everyone" }, { value: "staff", label: "Staff" }, { value: "players", label: "Players" },
           { value: "visitors", label: "Visitors" }, { value: "system", label: "System" },
         ]} />
-        <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+        <div className="row wrap" style={{ gap: 8 }}>
           <label className="row" style={{ gap: 6, flexWrap: "nowrap" }}><span className="hint">From</span><input className="input" type="date" aria-label="From date" style={{ width: 150 }} value={from} onChange={(e) => reset(setFrom)(e.target.value)} /></label>
           <label className="row" style={{ gap: 6, flexWrap: "nowrap" }}><span className="hint">To</span><input className="input" type="date" aria-label="To date" style={{ width: 150 }} value={to} onChange={(e) => reset(setTo)(e.target.value)} /></label>
         </div>
         {visitor && <button className="btn sm" onClick={() => reset(setVisitor)("")}>Visitor {visitor.slice(0, 8)}… <XCircle size={14} /></button>}
       </div>
-      {!data ? <Skeleton h={300} /> : (
+      {!data ? <SkeletonTable rows={8} cols={3} /> : (
         <div className="table-wrap"><table className="t">
           <thead><tr><th>When</th><th>Who</th><th>Action</th><th className="hide-sm">Details</th><th className="hide-sm">IP</th></tr></thead>
           <tbody>{data.results.map((l) => (
@@ -449,7 +607,7 @@ export function AdminLogs() {
               <td className="hint" style={{ whiteSpace: "nowrap" }}>{fmtDateTime(l.created_at)}</td>
               <td>{l.actor_label}{l.meta?.visitor_id && !l.actor && <div><button className="btn sm ghost" style={{ padding: "0 6px", minHeight: 0 }} onClick={() => reset(setVisitor)(l.meta.visitor_id)} title="Show everything this visitor did">{l.meta.visitor_id.slice(0, 8)}…</button></div>}</td>
               <td><span className={`pill ${l.level === "warning" ? "warn" : l.level === "error" ? "danger" : ""}`}>{l.category}</span> <b>{l.action.replace(/_/g, " ")}</b><div className="hint">{l.target}</div></td>
-              <td className="hide-sm hint" style={{ maxWidth: 280, wordBreak: "break-word" }}>{Object.entries(l.meta || {}).filter(([k, v]) => v !== null && v !== "" && k !== "visitor_id").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ")}</td>
+              <td className="hide-sm hint" style={{ maxWidth: 280, wordBreak: "break-word" }}><Expandable height={60} title="Log details">{Object.entries(l.meta || {}).filter(([k, v]) => v !== null && v !== "" && k !== "visitor_id").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ")}</Expandable></td>
               <td className="hide-sm mono hint">{l.ip}</td>
             </tr>
           ))}</tbody>
@@ -491,7 +649,184 @@ function useFrontendVitals() {
   };
 }
 
+/* ───────── vitals: server detail (CPU, memory, storage, database, Redis, Celery, uptime, version) ───────── */
+const dur = (s) => {
+  if (s == null) return "—";
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+};
+const pctText = (p) => (p == null ? "—" : `${Math.round(p)}%`);
+const SYS_SOURCE = "Read live from the API server on every refresh (psutil, with /proc and the standard library as fallback).";
+
+function KV({ rows }) {
+  return <div className="kv-grid">{rows.map(([l, v]) => <div key={l} className="kv"><span className="hint">{l}</span><b className="mono">{v ?? "—"}</b></div>)}</div>;
+}
+
+function UsageLine({ label, used, total, percent, note }) {
+  return (
+    <div className="vol">
+      <div className="row between" style={{ gap: 8, fontSize: 13.5 }}><b>{label}</b><span className="mono">{total ? `${bytes(used)} / ${bytes(total)} · ${pctText(percent)}` : "—"}</span></div>
+      {total ? <Meter percent={percent} label={`${label} ${pctText(percent)} used`} /> : null}
+      {note && <span className="vol-path">{note}</span>}
+    </div>
+  );
+}
+
+function ServerDetail({ s }) {
+  const { cpu = {}, memory = {}, volumes = { named: [], mounts: [] }, database: db = {}, redis = {}, celery = {}, uptime = {}, version = {} } = s;
+  return (
+    <>
+      {!s.psutil && <div className="card" style={{ padding: 12, background: "var(--warn-soft)" }}><AlertTriangle size={16} style={{ color: "var(--warn)", verticalAlign: -3 }} /> psutil isn't installed on the server, so some numbers are estimates or missing. Install it from requirements.txt.</div>}
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))" }}>
+        <Panel title={<><Cpu size={16} /> CPU</>} info={<InfoText what="Processor cores, how busy they are right now and the load average (jobs waiting for a core; above the core count means the server is overloaded)." when="Usage: since the last refresh. Load: last 1, 5 and 15 minutes" source={SYS_SOURCE} />}>
+          <div className="row between" style={{ fontSize: 13.5, marginBottom: 6 }}><span>Usage{cpu.estimated ? " (estimated from load)" : ""}</span><b className="mono">{pctText(cpu.percent)}</b></div>
+          <Meter percent={cpu.percent} label="CPU usage" />
+          <div style={{ marginTop: 12 }}><KV rows={[["Cores", cpu.physical ? `${cpu.count} (${cpu.physical} physical)` : cpu.count], ["Load average", cpu.load_avg ? cpu.load_avg.join(" · ") : "n/a"]]} /></div>
+        </Panel>
+        <Panel title={<><MemoryStick size={16} /> Memory</>} info={<InfoText what="RAM in use and still available, swap (disk used as overflow memory — heavy use slows everything down) and how much this API process uses." when="Right now" source={SYS_SOURCE} />}>
+          <div className="stack" style={{ gap: 8 }}>
+            <UsageLine label="RAM" used={memory.ram?.used} total={memory.ram?.total} percent={memory.ram?.percent} note={memory.ram ? `${bytes(memory.ram.available)} available` : "Not available"} />
+            <UsageLine label="Swap" used={memory.swap?.used} total={memory.swap?.total} percent={memory.swap?.percent} note={memory.swap && !memory.swap.total ? "No swap configured" : ""} />
+            <KV rows={[["This API process", memory.process_rss != null ? bytes(memory.process_rss) : "—"], ["Process id", memory.process_pid]]} />
+          </div>
+        </Panel>
+      </div>
+      <Panel title={<><HardDrive size={16} /> Storage</>} info={<InfoText what="Space on each disk the app uses: the app's own disk, the database data, uploads and backups, then every mounted volume the server can see. Bars turn amber at 75% and red at 90%." when="Right now" source={`${SYS_SOURCE} Uploads are stored encrypted inside the database, so they count towards the database size.`} />}>
+        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 8 }}>
+          {volumes.named.map((v) => <UsageLine key={v.key} label={v.label} used={v.used} total={v.total} percent={v.percent} note={v.note || v.path} />)}
+        </div>
+        {volumes.mounts.length > 0 && (
+          <>
+            <h4 className="hint" style={{ margin: "14px 0 8px", fontWeight: 700 }}>All mounted volumes</h4>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 8 }}>
+              {volumes.mounts.map((v) => <UsageLine key={v.mount + v.device} label={v.mount} used={v.used} total={v.total} percent={v.percent} note={[v.device, v.fstype].filter(Boolean).join(" · ")} />)}
+            </div>
+          </>
+        )}
+      </Panel>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))" }}>
+        <Panel title={<><Database size={16} /> Database</>} info={<InfoText what="Database engine, total size on disk (PostgreSQL pg_database_size, or the SQLite file), open connections and the largest tables. Encrypted uploads live inside it." when="Right now" source="Queried from the database on every refresh" />}>
+          <KV rows={[["Engine", `${db.vendor || "—"}${db.version ? ` ${db.version}` : ""}`], ["Size", db.size != null ? bytes(db.size) : "—"], ["Connections", db.connections], ["Encrypted files", db.files != null ? `${db.files} · ${bytes(db.files_bytes || 0)}` : "—"]]} />
+          {db.tables?.length > 0 && <div style={{ marginTop: 12 }}><TopList rows={db.tables.map((t) => ({ key: t.name, label: t.name, value: Math.round(t.size / 1024) }))} unit=" KB" /></div>}
+        </Panel>
+        <Panel title={<><Layers size={16} /> Redis & Celery</>} info={<InfoText what="Redis holds the cache, rate limits, live-café updates and the background-job queue. Celery workers run background jobs (emails, backups, reminders); 0 workers means those jobs wait." when="Right now" source="Redis INFO and a Celery worker ping" />}>
+          {!redis.configured ? <p className="muted" style={{ marginBottom: 10 }}>Redis isn't configured: the cache is in memory and jobs run inline.</p>
+            : redis.ok === false ? <p style={{ color: "var(--danger)", marginBottom: 10 }}>Redis is unreachable ({redis.error}).</p>
+              : (
+                <div className="stack" style={{ gap: 8, marginBottom: 10 }}>
+                  <UsageLine label="Redis memory" used={redis.used_memory} total={redis.max_memory} percent={redis.max_memory ? (redis.used_memory / redis.max_memory) * 100 : null}
+                    note={`${bytes(redis.used_memory || 0)} used · peak ${bytes(redis.peak_memory || 0)}${redis.max_memory ? "" : " · no memory limit set"}`} />
+                  <KV rows={[["Version", redis.version], ["Clients", redis.clients], ["Keys", redis.keys], ["Up for", dur(redis.uptime_seconds)]]} />
+                </div>
+              )}
+          <KV rows={[["Celery workers", celery.eager ? "inline (no workers)" : celery.workers ?? "—"], ["Job mode", celery.eager ? "Inline" : "Queue"]]} />
+        </Panel>
+        <Panel title={<><Clock3 size={16} /> Uptime & version</>} info={<InfoText what="How long the API process, its container and the host machine have been running, and which version of the app is deployed." when="Right now" source="The API server (APP_VERSION / GIT_COMMIT settings for the version)" />}>
+          <KV rows={[["API process", dur(uptime.app_seconds)], ["Container", dur(uptime.container_seconds)], ["Host", dur(uptime.host_seconds)],
+            ["App version", `${version.app || "—"}${version.commit ? ` (${version.commit})` : ""}`], ["Python", version.python], ["Django", version.django],
+            ["OS", version.os], ["Host name", version.host], ["In Docker", version.in_docker ? "Yes" : "No"], ["psutil", version.psutil || "not installed"]]} />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+/* ───────── vitals: crash reports (server 500s + browser crashes) ───────── */
+const CRASH_LIMIT = 20;
+
+function CrashDetail({ id, onClose, onChanged }) {
+  const toast = useToast();
+  const [r, setR] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setR(null); if (id) api.get(`/admin/errors/${id}`).then((x) => setR(x.data)).catch(() => onClose()); }, [id, onClose]);
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      const x = await api.post(`/admin/errors/${id}`, { resolved: !r.resolved });
+      setR(x.data);
+      toast.ok(x.data.resolved ? "Marked as resolved" : "Opened again");
+      onChanged();
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open={!!id} onClose={onClose} wide icon={<Bug size={18} />} title={r ? r.exc_type || "Crash" : "Crash report"}
+      subtitle={r ? `${r.source === "server" ? "Server" : "Browser"} · ${r.occurrences}× · last ${fmtDateTime(r.last_seen_at)}` : ""}
+      footer={r && <Button className={r.resolved ? "" : "primary"} loading={busy} onClick={toggle}>{r.resolved ? "Open again" : <><CheckCircle2 size={16} /> Mark resolved</>}</Button>}>
+      {!r ? <Skeleton h={240} /> : (
+        <div className="stack" style={{ gap: 12 }}>
+          <p className="crash-msg"><b>{r.message}</b></p>
+          <p className="hint mono" style={{ overflowWrap: "anywhere" }}>{r.method ? `${r.method} ` : ""}{r.path || "—"}</p>
+          <KV rows={[["First seen", fmtDateTime(r.created_at)], ["Occurrences", r.occurrences],
+            ["Signed-in user", r.user ? `${r.user.name} (${r.user.role})` : "Visitor / none"], ["App version", r.release || "—"],
+            ["Status", r.resolved ? `Resolved by ${r.resolved_by || "—"} ${r.resolved_at ? timeAgo(r.resolved_at) : ""}` : "Open"]]} />
+          {r.user_agent && <p className="hint" style={{ overflowWrap: "anywhere" }}>{r.user_agent}</p>}
+          <div>
+            <div className="row between" style={{ marginBottom: 6 }}><b style={{ fontSize: 14 }}>{r.source === "server" ? "Traceback" : "Stack trace"}</b><span className="hint">Trimmed and scrubbed of emails, numbers and secrets</span></div>
+            <Expandable height={260} title={r.source === "server" ? "Traceback" : "Stack trace"} sheet={false}><pre className="traceback">{r.traceback || "No stack trace was sent."}</pre></Expandable>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function CrashReports({ refreshKey }) {
+  const [source, setSource] = useState("");
+  const [status, setStatus] = useState("open");
+  const [q, setQ] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(null);
+  const ref = useRef(null);
+  const load = useCallback(() => api.get("/admin/errors", { silent: true, params: { source: source || undefined, status, q: q || undefined, offset, limit: CRASH_LIMIT } })
+    .then((r) => { setData(r.data); setFailed(false); }).catch(() => setFailed(true)), [source, status, q, offset]);
+  useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t); }, [load, q, refreshKey]);
+  useEffect(() => { setOffset(0); }, [source, status, q]);
+  useEffect(() => { if (data && window.location.hash === "#crashes") ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = data?.counts;
+  const closeDetail = useCallback(() => setOpen(null), []);
+  return (
+    <div id="crashes" ref={ref} style={{ scrollMarginTop: 80 }}>
+      <Panel title={<><Bug size={16} /> Crash reports</>}
+        action={c && <div className="row" style={{ gap: 6 }}><span className={`pill ${c.open ? "danger" : "success"}`}>{c.open} open</span><span className="pill">{c.last_24h} in 24h</span></div>}
+        info={<InfoText what="Unhandled server errors (HTTP 500) and crashes in visitors' browsers. Identical crashes are grouped with a count. Open one to see the trimmed traceback, then mark it resolved once fixed; if it happens again it opens a new report. Never stores passwords, tokens, form values or request bodies." when={`Newest reports first; the newest 500 are kept, resolved ones for 90 days`} source="The API server's error handler, and the website's error boundary, window.onerror and unhandled promise rejections (rate-limited)" />}>
+        <div className="row wrap" style={{ gap: 10, marginBottom: 12 }}>
+          <Segmented value={status} onChange={setStatus} layoutId="crash-status" options={[{ value: "open", label: "Open" }, { value: "resolved", label: "Resolved" }, { value: "all", label: "All" }]} />
+          <Segmented value={source} onChange={setSource} layoutId="crash-source" options={[{ value: "", label: "Everywhere" }, { value: "server", label: `Server${c ? ` · ${c.server_open}` : ""}` }, { value: "browser", label: `Browser${c ? ` · ${c.browser_open}` : ""}` }]} />
+          <div className="input-wrap" style={{ flex: "1 1 200px", maxWidth: 320 }}><Search size={17} /><input className="input" aria-label="Search crash reports" placeholder="Search message, type or path" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        </div>
+        {!data ? (failed ? <Empty icon="Inbox" title="Couldn't load crash reports" action={<button className="btn" onClick={load}><RefreshCcw size={15} /> Try again</button>} /> : <Skeleton h={180} />)
+          : !data.results.length ? <Empty icon="Sparkles" title={status === "open" ? "No open crashes" : "Nothing here"}>{status === "open" ? "Nothing has crashed since the last fix. Nice." : "Try another filter."}</Empty> : (
+            <div className="stack" style={{ gap: 6 }}>
+              {data.results.map((r) => (
+                <button key={r.id} type="button" className={`crash-row ${r.resolved ? "resolved" : ""}`} onClick={() => setOpen(r.id)}>
+                  <span className={`pill ${r.source === "server" ? "danger" : "warn"}`}>{r.source}</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="crash-msg"><b>{r.exc_type}</b> <span className="muted">{r.message}</span></div>
+                    <div className="hint">{r.method ? `${r.method} ` : ""}{r.path || "—"} · {timeAgo(r.last_seen_at)}{r.user ? ` · ${r.user.name}` : ""}</div>
+                  </div>
+                  <span className="pill mono" title="Occurrences">{r.occurrences}×</span>
+                  {r.resolved && <CheckCircle2 size={16} style={{ color: "var(--success)", flex: "none" }} aria-label="Resolved" />}
+                </button>
+              ))}
+            </div>
+          )}
+        {data && data.count > CRASH_LIMIT && (
+          <div className="row" style={{ justifyContent: "center", marginTop: 10 }}>
+            <button className="btn sm" disabled={!offset} onClick={() => setOffset(offset - CRASH_LIMIT)}>Newer</button>
+            <span className="hint">{offset + 1}–{Math.min(offset + CRASH_LIMIT, data.count)} of {data.count}</span>
+            <button className="btn sm" disabled={offset + CRASH_LIMIT >= data.count} onClick={() => setOffset(offset + CRASH_LIMIT)}>Older</button>
+          </div>
+        )}
+      </Panel>
+      <CrashDetail id={open} onClose={closeDetail} onChanged={load} />
+    </div>
+  );
+}
+
 export function AdminVitals() {
+  const { can } = useAuth();
   const [v, setV] = useState(null);
   const [pings, setPings] = useState([]);
   const [auto, setAuto] = useState(true);
@@ -562,14 +897,9 @@ export function AdminVitals() {
           )}
         </Panel>
       </div>
-      {v && (
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-          <Stat icon={HardDrive} label="Disk free" value={bytes(v.storage.disk_free)} hint={`of ${bytes(v.storage.disk_total)}`} tone="ice" />
-          <Stat icon={Database} label="Database size" value={v.storage.db_bytes != null ? bytes(v.storage.db_bytes) : v.server.os.split(" ")[0]} hint={`${v.counts.bookings} bookings · ${v.counts.logs} logs`} tone="mint" i={1} />
-          <Stat icon={Upload} label="Encrypted files" value={v.storage.files} hint={bytes(v.storage.files_bytes)} tone="lime" i={2} />
-          <Stat icon={Cpu} label="Runtime" value={`Py ${v.server.python}`} hint={`Django ${v.server.django} · ${v.server.os}`} i={3} />
-        </div>
-      )}
+      {v?.system ? <ServerDetail s={v.system} /> : !v && <Skeleton h={260} />}
+      {can("visitors") && <ViewCountsSection />}
+      <CrashReports refreshKey={v?.crashes?.open} />
     </div>
   );
 }
